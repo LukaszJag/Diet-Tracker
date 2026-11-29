@@ -1,0 +1,9 @@
+Name: Frytki długie cienkie
+Brand: Mr. Potato
+Package has: 750.0
+Macro for: 100.0
+KCal: 127.0
+Protein: 2.3
+Fat: 2.7
+Carbs: 22.0
+Comment optional: Link: https://www.tabele-kalorii.pl/kalorie,Frytki-dlugie-cienkie-Mr-Potato.html

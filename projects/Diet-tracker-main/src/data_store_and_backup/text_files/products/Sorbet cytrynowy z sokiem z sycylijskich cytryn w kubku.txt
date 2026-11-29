@@ -1,0 +1,9 @@
+Name: Sorbet cytrynowy z sokiem z sycylijskich cytryn w kubku
+Brand: Mancuso
+Package has: 340.0
+Macro for: 100.0
+KCal: 86.0
+Protein: 0.4
+Fat: 0.04
+Carbs: 20.8
+Comment optional: Link: https://mamyito.pl/mancuso-sorbet-cytrynowy-z-sokiem-z-sycylijskich-cytryn-450-ml
