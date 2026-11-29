@@ -18,14 +18,17 @@ import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 import com.lukaszjag.diet_tracker_android.tools.widget.WidgetColorSettingsActivity;
 import com.lukaszjag.diet_tracker_android.gui.settings.SettingsActivity;
-
 public class MainActivity extends AppCompatActivity {
 
+    // Diet
     private Button addMealButton;
     private Button getDayDataButton;
+
+    // Notes
     private Button noteTasksButton;
     private Button notesHistoryButton;
-    private Button monthlyStatsButton;
+
+    // Settings
     private Button widgetSettingsButton;
     private Button appSettingsButton;
     private Button settingsButton;
@@ -53,27 +56,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupUIComponents() {
+        // Diet
         addMealButton = findViewById(R.id.addMealButton);
         getDayDataButton = findViewById(R.id.getDayDataButton);
+
+        // Notes
         noteTasksButton = findViewById(R.id.noteTaskButtonButton);
         notesHistoryButton = findViewById(R.id.notesHistoryButton);
-        monthlyStatsButton = findViewById(R.id.monthlyStatsButton);
+
+        // Settings
         widgetSettingsButton = findViewById(R.id.widgetSettingsButton);
         appSettingsButton = findViewById(R.id.appSettingsButton);
         settingsButton = findViewById(R.id.settingsButton);
     }
 
     private void addListeners() {
-        noteTasksButton.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, Notes.class);
-            startActivity(intent);
-        });
-
-        notesHistoryButton.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, NotesHistory.class);
-            startActivity(intent);
-        });
-
+        // Diet
         addMealButton.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, GetProductData.class);
             startActivity(intent);
@@ -84,7 +82,18 @@ public class MainActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        // Opens the Widget Color Settings picker
+        // Notes
+        noteTasksButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, Notes.class);
+            startActivity(intent);
+        });
+
+        notesHistoryButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, NotesHistory.class);
+            startActivity(intent);
+        });
+
+        // Settings
         if (widgetSettingsButton != null) {
             widgetSettingsButton.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, WidgetColorSettingsActivity.class);
@@ -92,7 +101,6 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        // Opens the general App & Calendar Settings
         if (appSettingsButton != null) {
             appSettingsButton.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, AppSettingsActivity.class);

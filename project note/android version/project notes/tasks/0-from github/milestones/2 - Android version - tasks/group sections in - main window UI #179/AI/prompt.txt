@@ -1,0 +1,23 @@
+I want to group my buttons that follow to other part of my app
+
+Sections:
+
+    Diet:
+        Add meal
+        Get day data
+
+    Notes:
+        Note - tasks
+        Notes History
+
+    Settings:
+
+        Widget Color
+        App Settings
+        Settings
+
+    Button to remove:
+        
+        Monthly stats
+
+tell me step by step what change and why with details
