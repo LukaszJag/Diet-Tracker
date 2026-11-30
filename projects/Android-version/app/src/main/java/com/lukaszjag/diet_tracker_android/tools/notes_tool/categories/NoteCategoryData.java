@@ -55,6 +55,9 @@ public class NoteCategoryData {
                 "AI Assistants", "Machine Learning Basics"
         ));
         CATEGORY_MAP.put("UWR", Collections.emptyList());
+        CATEGORY_MAP.put("Data and Business Intelligence ", Arrays.asList(
+                "Power BI", "SQL"
+        ));
     }
 
     public static List<String> getMainCategories() {
