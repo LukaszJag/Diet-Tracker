@@ -1,0 +1,9 @@
+Name: Sałatka Cezar z pieczonym kurczakiem
+Brand: Dobra Karma
+Package has: 190.0
+Macro for: 100.0
+KCal: 131.0
+Protein: 8.5
+Fat: 8.8
+Carbs: 4.0
+Comment optional: Dane z opakowania

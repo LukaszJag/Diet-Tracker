@@ -1,0 +1,9 @@
+Name: Sos Chiński
+Brand: Łowicz
+Package has: 500.0
+Macro for: 100.0
+KCal: 72.0
+Protein: 1.1
+Fat: 0.5
+Carbs: 0.5
+Comment optional: Dane z opakowania

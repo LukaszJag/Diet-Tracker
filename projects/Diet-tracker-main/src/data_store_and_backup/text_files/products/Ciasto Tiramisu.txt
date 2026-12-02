@@ -1,0 +1,9 @@
+Name: Ciasto Tiramisu
+Brand: domowe
+Package has: 0.0
+Macro for: 100.0
+KCal: 387.0
+Protein: 5.3
+Fat: 22.32
+Carbs: 41.14
+Comment optional: Link: https://www.tabele-kalorii.pl/kalorie,Ciasto-Tiramisu.html
