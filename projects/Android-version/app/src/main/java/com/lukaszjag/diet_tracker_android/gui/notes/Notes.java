@@ -34,6 +34,7 @@ import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,6 +48,7 @@ public class Notes extends AppCompatActivity {
     private EditText filterSubtitle;
     private Spinner filterCategorySpinner;
     private Spinner filterUrgentlySpinner;
+    private Spinner sortSpinner;
     private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy;
     private Button btnCalendarFilter;
     private Button btnClearDateFilter;
@@ -70,6 +72,7 @@ public class Notes extends AppCompatActivity {
         filterSubtitle = findViewById(R.id.filterSubtitle);
         filterCategorySpinner = findViewById(R.id.filterCategorySpinner);
         filterUrgentlySpinner = findViewById(R.id.filterUrgentlySpinner);
+        sortSpinner = findViewById(R.id.sortSpinner);
         filterCbLearning = findViewById(R.id.filterCbLearning);
         filterCbGeneral = findViewById(R.id.filterCbGeneral);
         filterCbToday = findViewById(R.id.filterCbToday);
@@ -90,6 +93,7 @@ public class Notes extends AppCompatActivity {
         setupCalendarFilterButton();
         setupVisibilityListeners();
         setupFilterSpinners();
+        setupSortSpinner();
         setupFilterListeners();
         fetchNotesFromAzure();
 
@@ -110,7 +114,56 @@ public class Notes extends AppCompatActivity {
             adapter.notifyDataSetChanged();
         }
     }
+    private void setupSortSpinner() {
+        List<String> sortOptions = Arrays.asList(
+                "Default (None)",
+                "Date: Descending (Newest first)",
+                "Date: Ascending (Oldest first)",
+                "Category: Descending (16 → 1)",
+                "Category: Ascending (1 → 16)",
+                "Urgency: Descending (High → Low)",
+                "Urgency: Ascending (Low → High)"
+        );
 
+        ArrayAdapter<String> sortAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, sortOptions);
+        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sortSpinner.setAdapter(sortAdapter);
+
+        sortSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                int criteria;
+                switch (position) {
+                    case 1:
+                        criteria = MyAdapter.SORT_DATE_NEWEST;
+                        break;
+                    case 2:
+                        criteria = MyAdapter.SORT_DATE_OLDEST;
+                        break;
+                    case 3:
+                        criteria = MyAdapter.SORT_CATEGORY_DESC;
+                        break;
+                    case 4:
+                        criteria = MyAdapter.SORT_CATEGORY_ASC;
+                        break;
+                    case 5:
+                        criteria = MyAdapter.SORT_URGENCY_HIGH;
+                        break;
+                    case 6:
+                        criteria = MyAdapter.SORT_URGENCY_LOW;
+                        break;
+                    case 0:
+                    default:
+                        criteria = MyAdapter.SORT_NONE;
+                        break;
+                }
+                adapter.setSortCriteria(criteria);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
     private void setupCalendarFilterButton() {
         btnCalendarFilter.setOnClickListener(v -> showCalendarDialog());
 
@@ -184,7 +237,7 @@ public class Notes extends AppCompatActivity {
             @Override
             public void onSuccess(ArrayList<RowInTable> resultTable) {
                 runOnUiThread(() -> {
-                    adapter.clearAll();
+                    List<Note> loadedNotes = new ArrayList<>();
                     for (RowInTable row : resultTable) {
                         String cat = row.getValue("category");
                         if (cat == null || "null".equalsIgnoreCase(cat.trim())) {
@@ -217,8 +270,9 @@ public class Notes extends AppCompatActivity {
                                 row.getValue("date_created"),
                                 row.getValue("date_deadline")
                         );
-                        adapter.addItem(note);
+                        loadedNotes.add(note);
                     }
+                    adapter.setNotes(loadedNotes);
                     applyFilters();
                 });
             }

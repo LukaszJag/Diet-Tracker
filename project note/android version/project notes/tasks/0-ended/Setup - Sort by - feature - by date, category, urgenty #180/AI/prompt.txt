@@ -1,0 +1,126 @@
+I want to add to my Notes feature sort by otpion it should sort note by 
+date, category, urgenty
+
+in descending order
+and 
+in ascending order
+
+to every code change give explanation
+ 
+learning category order:
+
+1. Java ecosystem
+
+    1.1 Java
+
+    1.2 Spring
+
+    1.3 JUNIT
+
+    1.4 Android
+
+    1.5 Java – Web Scraping
+
+    1.6 Java Diet Tracker
+
+2. Frontend
+
+    2.1 HTML, CSS
+
+    2.2 JavaScript
+
+3. Cloud and Infrastructure
+
+    3.1 Linux
+
+    3.2 PowerShell
+
+    3.3 Network
+
+    3.4 Cloud
+
+    3.5 Windows Server
+
+    3.6 Windows
+
+    3.7 Containers
+
+    3.8 SCCM - System Center Configuration Manager (MECM - Microsoft Endpoint Configuration Manager)
+
+4. GameDev
+
+    4.1 UE5
+
+5. Computer Science
+
+    5.1 Algorytmy
+
+    5.2 General IT Knowledge
+
+6. Soft Skills
+
+    6.1 Szukanie pracy
+
+    6.2 Japoński
+
+    6.3 Angielski
+
+7. Versatile Frameworks
+
+    7.1 Python
+
+    7.2 .NET(C#)
+
+8. WSB
+
+    8.1 WSB
+
+9. Certs
+
+    9.1 CompTIA A+
+
+    9.2 CompTIA Network +
+
+    9.3 CompTIA Linux +
+
+10. Backend
+
+    10.1 x
+
+11. Microsoft Office
+
+    11.1 Microsoft Office
+
+12. Low-Level Languages
+
+    12.1 C
+
+    12.2 C++
+
+13. Dev Tools
+
+    13.1 Git
+
+    13.2 Jira
+
+    13.3 Postman
+
+    13.4 IDE
+
+14. AI & Machine Learning
+
+    14.1 AI Assistants
+
+    14.2 Machine Learning Basics
+
+15. UWR
+
+    15.1 x
+
+16. Data and Business Intelligence
+
+    16.1 Power BI
+
+    16.2 SQL
+
+

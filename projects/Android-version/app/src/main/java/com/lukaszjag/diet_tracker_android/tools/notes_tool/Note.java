@@ -33,14 +33,16 @@ public class Note {
 
     private String dateCreated;
     private String dateDeadline;
+    private String dateCompleted;
+    private String dateDeleted;
     private long id;
     private ArrayList<String> urgentScaleEnglish = new ArrayList<>(Arrays.asList(
             "no urgent scale",
-            "Day task",
-            "ASAP",
+            "Optional",
             "To end of month",
             "Week to done",
-            "Optional"));
+            "Day task",
+            "ASAP"));
 
     public Note() {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());

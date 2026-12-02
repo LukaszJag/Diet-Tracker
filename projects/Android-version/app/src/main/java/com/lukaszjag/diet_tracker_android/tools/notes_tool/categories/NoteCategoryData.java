@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class NoteCategoryData {
@@ -69,5 +70,102 @@ public class NoteCategoryData {
             return Collections.emptyList();
         }
         return CATEGORY_MAP.get(mainCategory);
+    }
+
+    /**
+     * Returns 0..15 for known categories matching the 1..16 learning order,
+     * -1 for empty/null/no category, or CATEGORY_MAP.size() for unknown non-empty categories.
+     */
+    public static int getMainCategoryOrder(String mainCategory) {
+        if (isEmptyOrNull(mainCategory)) {
+            return -1;
+        }
+        String trimmed = mainCategory.trim();
+        int index = 0;
+        for (String key : CATEGORY_MAP.keySet()) {
+            if (key.equalsIgnoreCase(trimmed)) {
+                return index;
+            }
+            index++;
+        }
+
+        String normalizedInput = normalizeCategoryName(trimmed);
+        index = 0;
+        for (String key : CATEGORY_MAP.keySet()) {
+            if (normalizeCategoryName(key).equals(normalizedInput)) {
+                return index;
+            }
+            index++;
+        }
+
+        return CATEGORY_MAP.size();
+    }
+
+    /**
+     * Returns 0..N for known subcategories within the given main category,
+     * -1 for empty/none, or subcategories.size() for unknown non-empty subcategories.
+     */
+    public static int getSubcategoryOrder(String mainCategory, String subcategory) {
+        if (isEmptyOrNull(subcategory) || "none".equalsIgnoreCase(subcategory.trim())) {
+            return -1;
+        }
+        String canonicalMain = findCanonicalMainCategory(mainCategory);
+        if (canonicalMain == null) {
+            return Integer.MAX_VALUE;
+        }
+
+        List<String> subcategories = CATEGORY_MAP.get(canonicalMain);
+        if (subcategories == null || subcategories.isEmpty()) {
+            return 0;
+        }
+
+        String trimmedSub = subcategory.trim();
+        for (int i = 0; i < subcategories.size(); i++) {
+            if (subcategories.get(i).equalsIgnoreCase(trimmedSub)) {
+                return i;
+            }
+        }
+
+        String normalizedSub = normalizeCategoryName(trimmedSub);
+        for (int i = 0; i < subcategories.size(); i++) {
+            if (normalizeCategoryName(subcategories.get(i)).equals(normalizedSub)) {
+                return i;
+            }
+        }
+
+        return subcategories.size();
+    }
+
+    private static String findCanonicalMainCategory(String mainCategory) {
+        if (isEmptyOrNull(mainCategory)) {
+            return null;
+        }
+        String trimmed = mainCategory.trim();
+        for (String key : CATEGORY_MAP.keySet()) {
+            if (key.equalsIgnoreCase(trimmed)) {
+                return key;
+            }
+        }
+        String normalizedInput = normalizeCategoryName(trimmed);
+        for (String key : CATEGORY_MAP.keySet()) {
+            if (normalizeCategoryName(key).equals(normalizedInput)) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isEmptyOrNull(String value) {
+        if (value == null) return true;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed) || "-".equals(trimmed);
+    }
+
+    private static String normalizeCategoryName(String value) {
+        return value.trim()
+                .replace('\u2013', '-')
+                .replace('\u2014', '-')
+                .replaceAll("\\s+", "")
+                .toLowerCase(Locale.ROOT);
     }
 }

@@ -36,6 +36,7 @@ public class NotesHistory extends AppCompatActivity {
     private Spinner filterCategorySpinner;
     private Spinner filterSubcategorySpinner;
     private Spinner filterStatusSpinner;
+    private Spinner sortSpinner;
     private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy;
     private RecyclerView recyclerView;
     private MyAdapter adapter;
@@ -49,6 +50,7 @@ public class NotesHistory extends AppCompatActivity {
         filterCategorySpinner = findViewById(R.id.historyFilterCategorySpinner);
         filterSubcategorySpinner = findViewById(R.id.historyFilterSubcategorySpinner);
         filterStatusSpinner = findViewById(R.id.historyStatusFilterSpinner);
+        sortSpinner = findViewById(R.id.historySortSpinner);
         filterCbLearning = findViewById(R.id.historyFilterCbLearning);
         filterCbGeneral = findViewById(R.id.historyFilterCbGeneral);
         filterCbToday = findViewById(R.id.historyFilterCbToday);
@@ -63,6 +65,7 @@ public class NotesHistory extends AppCompatActivity {
 
         setupVisibilityListeners();
         setupFilterSpinners();
+        setupSortSpinner();
         setupFilterListeners();
         fetchHistoryFromAzure();
 
@@ -100,7 +103,56 @@ public class NotesHistory extends AppCompatActivity {
         statusAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         filterStatusSpinner.setAdapter(statusAdapter);
     }
+    private void setupSortSpinner() {
+        List<String> sortOptions = Arrays.asList(
+                "Default (None)",
+                "Date: Descending (Newest first)",
+                "Date: Ascending (Oldest first)",
+                "Category: Descending (16 → 1)",
+                "Category: Ascending (1 → 16)",
+                "Urgency: Descending (High → Low)",
+                "Urgency: Ascending (Low → High)"
+        );
 
+        ArrayAdapter<String> sortAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, sortOptions);
+        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sortSpinner.setAdapter(sortAdapter);
+
+        sortSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                int criteria;
+                switch (position) {
+                    case 1:
+                        criteria = MyAdapter.SORT_DATE_NEWEST;
+                        break;
+                    case 2:
+                        criteria = MyAdapter.SORT_DATE_OLDEST;
+                        break;
+                    case 3:
+                        criteria = MyAdapter.SORT_CATEGORY_DESC;
+                        break;
+                    case 4:
+                        criteria = MyAdapter.SORT_CATEGORY_ASC;
+                        break;
+                    case 5:
+                        criteria = MyAdapter.SORT_URGENCY_HIGH;
+                        break;
+                    case 6:
+                        criteria = MyAdapter.SORT_URGENCY_LOW;
+                        break;
+                    case 0:
+                    default:
+                        criteria = MyAdapter.SORT_NONE;
+                        break;
+                }
+                adapter.setSortCriteria(criteria);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
     private void updateSubcategoryFilterSpinner(String mainCategory) {
         List<String> subcategoriesFilter = new ArrayList<>();
         subcategoriesFilter.add("All Subcategories");
@@ -123,7 +175,7 @@ public class NotesHistory extends AppCompatActivity {
             @Override
             public void onSuccess(ArrayList<RowInTable> resultTable) {
                 runOnUiThread(() -> {
-                    adapter.clearAll();
+                    List<Note> loadedNotes = new ArrayList<>();
                     for (RowInTable row : resultTable) {
                         String cat = row.getValue("category");
                         if (cat == null || "null".equalsIgnoreCase(cat.trim())) {
@@ -156,8 +208,9 @@ public class NotesHistory extends AppCompatActivity {
                                 row.getValue("date_created"),
                                 row.getValue("date_deadline")
                         );
-                        adapter.addItem(note);
+                        loadedNotes.add(note);
                     }
+                    adapter.setNotes(loadedNotes);
                     applyFilters();
                 });
             }

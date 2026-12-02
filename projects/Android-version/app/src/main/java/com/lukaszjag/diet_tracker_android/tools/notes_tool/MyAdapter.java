@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.NoteCategoryData;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 
 import java.text.ParseException;
@@ -20,10 +21,15 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
@@ -32,6 +38,21 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     public static final int SORT_DATE_OLDEST = 2;
     public static final int SORT_URGENCY_HIGH = 3;
     public static final int SORT_URGENCY_LOW = 4;
+    public static final int SORT_CATEGORY_ASC = 5;
+    public static final int SORT_CATEGORY_DESC = 6;
+
+    private static final String[] INPUT_DATE_PATTERNS = {
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss.SSS",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd"
+    };
+
+    private static final Pattern FRACTIONAL_SECONDS_PATTERN = Pattern.compile("(?<=:\\d{2})(\\.\\d+)");
 
     public interface OnItemClickListener {
         void onItemClick(int position, Note note);
@@ -77,6 +98,17 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
     private int sortCriteria = SORT_NONE;
 
+    // Cached active filters so resetting sort to SORT_NONE restores original order cleanly
+    private String lastSubtitle = "";
+    private String lastMainCategory = "All Categories";
+    private String lastSubcategory = "All Subcategories";
+    private boolean lastShowLearningOnly = false;
+    private boolean lastShowGeneralOnly = false;
+    private boolean lastShowTodayOnly = false;
+    private boolean lastShowToBuyOnly = false;
+    private String lastStatusFilter = "ALL";
+    private Set<String> lastSelectedDates = null;
+
     public MyAdapter() {
         this.noteList = new ArrayList<>();
         this.originalList = new ArrayList<>();
@@ -100,6 +132,23 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
     public void setSortCriteria(int criteria) {
         this.sortCriteria = criteria;
+        if (criteria == SORT_NONE) {
+            filter(lastSubtitle, lastMainCategory, lastSubcategory,
+                    lastShowLearningOnly, lastShowGeneralOnly, lastShowTodayOnly, lastShowToBuyOnly,
+                    lastStatusFilter, lastSelectedDates);
+        } else {
+            applySort();
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setNotes(List<Note> notes) {
+        this.originalList.clear();
+        this.noteList.clear();
+        if (notes != null) {
+            this.originalList.addAll(notes);
+            this.noteList.addAll(notes);
+        }
         applySort();
         notifyDataSetChanged();
     }
@@ -133,15 +182,28 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     }
 
     private void applySort() {
-        if (sortCriteria == SORT_NONE) return;
+        if (sortCriteria == SORT_NONE || noteList.size() <= 1) return;
+
+        final Map<Note, Long> dateCache;
+        if (sortCriteria == SORT_DATE_NEWEST || sortCriteria == SORT_DATE_OLDEST) {
+            dateCache = new IdentityHashMap<>(noteList.size());
+            for (Note n : noteList) {
+                dateCache.put(n, parseNoteDateMillis(n.getDateCreated()));
+            }
+        } else {
+            dateCache = null;
+        }
+
         Collections.sort(noteList, (n1, n2) -> {
             switch (sortCriteria) {
                 case SORT_DATE_NEWEST:
-                    return (n2.getDateCreated() != null ? n2.getDateCreated() : "")
-                            .compareTo(n1.getDateCreated() != null ? n1.getDateCreated() : "");
+                    return compareByDate(n1, n2, dateCache.get(n1), dateCache.get(n2), false);
                 case SORT_DATE_OLDEST:
-                    return (n1.getDateCreated() != null ? n1.getDateCreated() : "")
-                            .compareTo(n2.getDateCreated() != null ? n2.getDateCreated() : "");
+                    return compareByDate(n1, n2, dateCache.get(n1), dateCache.get(n2), true);
+                case SORT_CATEGORY_DESC:
+                    return compareByCategory(n1, n2, false);
+                case SORT_CATEGORY_ASC:
+                    return compareByCategory(n1, n2, true);
                 case SORT_URGENCY_HIGH:
                     return Integer.compare(getUrgencyWeight(n2), getUrgencyWeight(n1));
                 case SORT_URGENCY_LOW:
@@ -152,10 +214,81 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         });
     }
 
+    private int compareByDate(Note n1, Note n2, Long t1, Long t2, boolean ascending) {
+        if (t1 == null && t2 == null) {
+            return ascending ? Long.compare(n1.getId(), n2.getId()) : Long.compare(n2.getId(), n1.getId());
+        }
+        if (t1 == null) return 1;
+        if (t2 == null) return -1;
+
+        int cmp = ascending ? Long.compare(t1, t2) : Long.compare(t2, t1);
+        if (cmp != 0) return cmp;
+        return ascending ? Long.compare(n1.getId(), n2.getId()) : Long.compare(n2.getId(), n1.getId());
+    }
+
+    private int compareByCategory(Note n1, Note n2, boolean ascending) {
+        int mainOrder1 = NoteCategoryData.getMainCategoryOrder(n1.getNoteCategory());
+        int mainOrder2 = NoteCategoryData.getMainCategoryOrder(n2.getNoteCategory());
+
+        // Keep notes without any category at the bottom in both Ascending and Descending
+        if (mainOrder1 == -1 && mainOrder2 == -1) return 0;
+        if (mainOrder1 == -1) return 1;
+        if (mainOrder2 == -1) return -1;
+
+        if (mainOrder1 != mainOrder2) {
+            return ascending ? Integer.compare(mainOrder1, mainOrder2) : Integer.compare(mainOrder2, mainOrder1);
+        }
+
+        // If both belong to unknown categories outside the 1..16 list, compare names alphabetically
+        int unknownOrder = NoteCategoryData.CATEGORY_MAP.size();
+        if (mainOrder1 == unknownOrder) {
+            String c1 = n1.getNoteCategory() != null ? n1.getNoteCategory().trim() : "";
+            String c2 = n2.getNoteCategory() != null ? n2.getNoteCategory().trim() : "";
+            int cmp = ascending ? c1.compareToIgnoreCase(c2) : c2.compareToIgnoreCase(c1);
+            if (cmp != 0) return cmp;
+        }
+
+        // Same main category -> compare by subcategory order (e.g., 1.1 -> 1.6)
+        int subOrder1 = NoteCategoryData.getSubcategoryOrder(n1.getNoteCategory(), n1.getNoteSubcategory());
+        int subOrder2 = NoteCategoryData.getSubcategoryOrder(n2.getNoteCategory(), n2.getNoteSubcategory());
+
+        if (subOrder1 != subOrder2) {
+            return ascending ? Integer.compare(subOrder1, subOrder2) : Integer.compare(subOrder2, subOrder1);
+        }
+
+        String s1 = n1.getNoteSubcategory() != null ? n1.getNoteSubcategory().trim() : "";
+        String s2 = n2.getNoteSubcategory() != null ? n2.getNoteSubcategory().trim() : "";
+        return ascending ? s1.compareToIgnoreCase(s2) : s2.compareToIgnoreCase(s1);
+    }
+
     private int getUrgencyWeight(Note note) {
-        if (note == null) return 0;
-        int idx = note.getUrgentScaleEnglish().indexOf(note.getNoteUrgently());
-        return (idx != -1) ? idx : 0;
+        if (note == null || note.getNoteUrgently() == null) return 0;
+        String urgency = note.getNoteUrgently().trim().toLowerCase(Locale.ROOT);
+        switch (urgency) {
+            case "asap":
+                return 60;
+            case "1":
+            case "true":
+                return 55;
+            case "day task":
+                return 50;
+            case "week to done":
+                return 40;
+            case "to end of month":
+                return 30;
+            case "optional":
+                return 20;
+            case "no urgent scale":
+            case "0":
+            case "false":
+            case "none":
+            case "null":
+            case "-":
+            case "":
+                return 0;
+            default:
+                return 10;
+        }
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
@@ -178,6 +311,16 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        String statusFilter, Set<String> selectedDates) {
+        this.lastSubtitle = subtitle;
+        this.lastMainCategory = selectedMainCategory;
+        this.lastSubcategory = selectedSubcategory;
+        this.lastShowLearningOnly = showLearningOnly;
+        this.lastShowGeneralOnly = showGeneralOnly;
+        this.lastShowTodayOnly = showTodayOnly;
+        this.lastShowToBuyOnly = showToBuyOnly;
+        this.lastStatusFilter = statusFilter;
+        this.lastSelectedDates = (selectedDates != null) ? new HashSet<>(selectedDates) : null;
+
         noteList.clear();
         String qSub = (subtitle != null) ? subtitle.toLowerCase().trim() : "";
         boolean isAllCategories = (selectedMainCategory == null || selectedMainCategory.equals("All Categories"));
@@ -319,7 +462,6 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         String createdDate = formatNoteDate(currentItem.getDateCreated(), "-");
         String deadlineDate = formatNoteDate(currentItem.getDateDeadline(), "None");
 
-
         if (deadlineDate == null || deadlineDate.trim().isEmpty() || "None".equalsIgnoreCase(deadlineDate.trim())) {
             holder.tvDates.setText("Created: " + createdDate);
         } else {
@@ -348,6 +490,48 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         notifyDataSetChanged();
     }
 
+    private String normalizeDateFractionalSeconds(String trimmedDate) {
+        Matcher fracMatcher = FRACTIONAL_SECONDS_PATTERN.matcher(trimmedDate);
+        if (!fracMatcher.find()) {
+            return trimmedDate;
+        }
+        String digits = fracMatcher.group(1).substring(1);
+        if (digits.length() > 3) {
+            digits = digits.substring(0, 3);
+        } else {
+            StringBuilder sb = new StringBuilder(digits);
+            while (sb.length() < 3) {
+                sb.append('0');
+            }
+            digits = sb.toString();
+        }
+        return trimmedDate.substring(0, fracMatcher.start()) + "." + digits + trimmedDate.substring(fracMatcher.end());
+    }
+
+    private Long parseNoteDateMillis(String rawDate) {
+        if (rawDate == null || rawDate.trim().isEmpty()
+                || "null".equalsIgnoreCase(rawDate.trim())
+                || "none".equalsIgnoreCase(rawDate.trim())) {
+            return null;
+        }
+
+        String normalized = normalizeDateFractionalSeconds(rawDate.trim());
+        for (String pattern : INPUT_DATE_PATTERNS) {
+            try {
+                SimpleDateFormat inputFormat = new SimpleDateFormat(pattern, Locale.US);
+                if (pattern.endsWith("'Z'")) {
+                    inputFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                }
+                Date parsed = inputFormat.parse(normalized);
+                if (parsed != null) {
+                    return parsed.getTime();
+                }
+            } catch (ParseException ignored) {
+            }
+        }
+        return null;
+    }
+
     private String formatNoteDate(String rawDate, String emptyFallback) {
         if (rawDate == null || rawDate.trim().isEmpty()
                 || "null".equalsIgnoreCase(rawDate.trim())
@@ -356,29 +540,18 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         }
 
         String trimmed = rawDate.trim();
-        String[] inputPatterns = {
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-                "yyyy-MM-dd'T'HH:mm:ss'Z'",
-                "yyyy-MM-dd'T'HH:mm:ss.SSS",
-                "yyyy-MM-dd'T'HH:mm:ss",
-                "yyyy-MM-dd HH:mm:ss",
-                "yyyy-MM-dd HH:mm",
-                "yyyy-MM-dd"
-        };
+        String normalized = normalizeDateFractionalSeconds(trimmed);
 
         // Outputs e.g.: 12-11-2026 (Thursday) 19:25
         SimpleDateFormat outputFormat = new SimpleDateFormat("dd-MM-yyyy EEEE HH:mm", Locale.getDefault());
-        // Note: If your SQL database stores local time and the API only appends 'Z',
-        // uncomment the line below to avoid shifting 00:00 by your timezone offset:
-        // outputFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
 
-        for (String pattern : inputPatterns) {
+        for (String pattern : INPUT_DATE_PATTERNS) {
             try {
                 SimpleDateFormat inputFormat = new SimpleDateFormat(pattern, Locale.US);
                 if (pattern.endsWith("'Z'")) {
                     inputFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
                 }
-                Date parsed = inputFormat.parse(trimmed);
+                Date parsed = inputFormat.parse(normalized);
                 if (parsed != null) {
                     return outputFormat.format(parsed);
                 }
