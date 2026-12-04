@@ -1,0 +1,74 @@
+[ ] --------------------------------------------------------------------
+[ ] ---------- 4.12.26
+[ ] - - - - - - General
+[ ] --------------------------------------------------------------------
+6 – Soft Skills
+[ ] 6.1.1. Ustalić kolejność które umiejętności do pracy się uczyć - IT Support:
+-> Znajomość wirtualizacji VMvare
+-> Active directory
+-> TCP IP, VPN, LAN WAN
+-> MS Office
+-> PowerShell scripting
+-> Understanding of Kubernetes and Docker
+[ ] 6.1.2. Ustalić kolejność które umiejętności do pracy się uczyć - Java Junior:
+-> Spring
+-> Mockito
+-> API & Event Integration (Kafka)
+-> Git, CI and CD & Containerization
+-> Databases (PostgreSQL, MongoDB, Redis)
+[ ] --------------------------------------------------------------------
+13 – Dev Tools
+[ ] 13.1.1. missing repos for learning sections:
+->
+->
+->
+[ ] 13.4.1. Unisntall  LTeX+ and install other extension
+[ ] --------------------------------------------------------------------
+14 – AI & Machine Learning
+[ ] 14.1.1. Sprawdzić jak uporządkować Google AI Studio - np. w foldery
+[ ] 14.1.2. Przenieść spanie z notesu do libre office - spróbuj dać zdjęcie do AI by to przetworzyło
+[ ] --------------------------------------------------------------------
+[ ] - - - - - - - Selected today tasks
+[ ] --------------------------------------------------------------------
+[ ] Extra.1. włączyć nagrywanie rozwmów - bardzo ostożnie - sprawdzić dokładnie:
+https://aistudio.google.com/prompts/10VbSvURmIspNoEAUi6XjNuFi_TprcMkc
+[ ] -------------------------------------------------------------------- Today 12.11.26 tasks:
+[ ] -> Dodać nowe oferty do selected:
+- Helpdesk 0/?
+- IT Support 0/?
+- Java(też) 0/?
+[ ] -> Przygotować CV do:
+- -> sklepów typu media markt
+- -> serwisów GSM
+[ ] -> napisz prosty skrypt w powershellu np.:
+- -> znajdz plik w directory i skopiuj do showka jego zawartość
+- ->
+[V] ustaw przekierowanie na gmail z gmaila oferty pracy
+[ ] dodać ogłoszenie o korepetycje z mateematyki - na OLX.pl
+[ ] pomoc informatyczna ogłosić się - na OLX.pl
+[ ] poszukać na linkedin pracy jako:
+-> serwisant komputerowy
+-> osoba w wysepce GSM w jakieś galerii
+-> w stricte serwisie komputerowym - np. naprawa komputerów
+-> pomoc w złożenia komputera - zoirentuj się
+[ ] usunąc grupowo label w issue na githubie:
+https://github.com/LukaszJag/Diet-Tracker/issues?q=is%3Aissue+state%3Aopen+label%3A%22current+working+on%22
+[ ] na rozmowie o prace adtech 14:30 9.11.2026
+rekruter powiedział mniej więcej - poł żartem:
+"w Twoim CV jest dokładnie to co oczekujemy trochę wygląda to jak wygenerowane w AI powiedz nam coś o sobie"
+wybrnąłem ładnie
+nie jest powiedziane że to źle czy dobrze trzeba samemu nad tym pomyśleć
+[ ] przygotowuj widełki wynagrodzenia brutto przed rozmową o prace:
+-> do oferty i informacji i workspace dodawaj widełki brutto jako dodatkowy plik
+[ ] czemu tak spadły mi powiadominie na linkedin po wykupieniu premium
+[ ] czy azure ma jakieś AI co pomoże mi w lokalnych plika i projektach
+czy obejmuje to moja subskrybja
+[ ] microsoft AI vs GTP vs Antropic vs Gemini - które wybrać by mniej płacić i łatwiej zarządzać chatami itp.
+[ ] how to monitor resources in android device like:
+RAM 
+CPU
+Network traffic
+battery usage
+and more...
+[ ] Dodać Power BI do sekcji z nauką
+[ ] Dodać Firefox do sekcji z nauką

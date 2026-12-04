@@ -42,7 +42,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:weightSum="3">
+            android:weightSum="4">
+
+            <EditText
+                android:id="@+id/historyFilterTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Title"
+                android:textSize="12sp"
+                android:maxLines="1"
+                android:inputType="text" />
 
             <EditText
                 android:id="@+id/historyFilterSubtitle"
@@ -51,6 +61,7 @@
                 android:layout_weight="1"
                 android:hint="Subtitle"
                 android:textSize="12sp"
+                android:maxLines="1"
                 android:inputType="text" />
 
             <Spinner

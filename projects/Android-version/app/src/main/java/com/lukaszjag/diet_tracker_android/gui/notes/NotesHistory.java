@@ -32,6 +32,7 @@ import java.util.List;
 
 public class NotesHistory extends AppCompatActivity {
 
+    private EditText filterTitle;
     private EditText filterSubtitle;
     private Spinner filterCategorySpinner;
     private Spinner filterSubcategorySpinner;
@@ -46,6 +47,7 @@ public class NotesHistory extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.notes_history_layout);
 
+        filterTitle = findViewById(R.id.historyFilterTitle);
         filterSubtitle = findViewById(R.id.historyFilterSubtitle);
         filterCategorySpinner = findViewById(R.id.historyFilterCategorySpinner);
         filterSubcategorySpinner = findViewById(R.id.historyFilterSubcategorySpinner);
@@ -103,6 +105,7 @@ public class NotesHistory extends AppCompatActivity {
         statusAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         filterStatusSpinner.setAdapter(statusAdapter);
     }
+
     private void setupSortSpinner() {
         List<String> sortOptions = Arrays.asList(
                 "Default (None)",
@@ -153,6 +156,7 @@ public class NotesHistory extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
     }
+
     private void updateSubcategoryFilterSpinner(String mainCategory) {
         List<String> subcategoriesFilter = new ArrayList<>();
         subcategoriesFilter.add("All Subcategories");
@@ -306,11 +310,13 @@ public class NotesHistory extends AppCompatActivity {
     }
 
     private void setupFilterListeners() {
-        filterSubtitle.addTextChangedListener(new android.text.TextWatcher() {
+        android.text.TextWatcher textFilterWatcher = new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) { applyFilters(); }
             public void afterTextChanged(android.text.Editable s) {}
-        });
+        };
+        filterTitle.addTextChangedListener(textFilterWatcher);
+        filterSubtitle.addTextChangedListener(textFilterWatcher);
 
         filterCategorySpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -352,6 +358,7 @@ public class NotesHistory extends AppCompatActivity {
     }
 
     private void applyFilters() {
+        String title = filterTitle.getText().toString();
         String subtitle = filterSubtitle.getText().toString();
 
         String selectedCat = filterCategorySpinner.getSelectedItem() != null ?
@@ -371,6 +378,7 @@ public class NotesHistory extends AppCompatActivity {
         }
 
         adapter.filter(
+                title,
                 subtitle,
                 selectedCat,
                 selectedSubcat,

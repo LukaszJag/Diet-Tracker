@@ -1,0 +1,5 @@
+I want to filtr note by title I have already filtr by subtitle add it in same line with subtitle and two combobox
+
+put serach by title at left and right after it subtitle
+
+give me full exmplenetions of code change and where code is changed

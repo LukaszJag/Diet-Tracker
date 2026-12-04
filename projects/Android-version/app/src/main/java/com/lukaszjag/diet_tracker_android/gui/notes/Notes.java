@@ -45,6 +45,7 @@ import java.util.Set;
 import java.util.TimeZone;
 
 public class Notes extends AppCompatActivity {
+    private EditText filterTitle;
     private EditText filterSubtitle;
     private Spinner filterCategorySpinner;
     private Spinner filterUrgentlySpinner;
@@ -69,6 +70,7 @@ public class Notes extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.notes_view_layout);
 
+        filterTitle = findViewById(R.id.filterTitle);
         filterSubtitle = findViewById(R.id.filterSubtitle);
         filterCategorySpinner = findViewById(R.id.filterCategorySpinner);
         filterUrgentlySpinner = findViewById(R.id.filterUrgentlySpinner);
@@ -114,6 +116,7 @@ public class Notes extends AppCompatActivity {
             adapter.notifyDataSetChanged();
         }
     }
+
     private void setupSortSpinner() {
         List<String> sortOptions = Arrays.asList(
                 "Default (None)",
@@ -164,6 +167,7 @@ public class Notes extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
     }
+
     private void setupCalendarFilterButton() {
         btnCalendarFilter.setOnClickListener(v -> showCalendarDialog());
 
@@ -514,11 +518,13 @@ public class Notes extends AppCompatActivity {
     }
 
     private void setupFilterListeners() {
-        filterSubtitle.addTextChangedListener(new android.text.TextWatcher() {
+        android.text.TextWatcher textFilterWatcher = new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) { applyFilters(); }
             public void afterTextChanged(android.text.Editable s) {}
-        });
+        };
+        filterTitle.addTextChangedListener(textFilterWatcher);
+        filterSubtitle.addTextChangedListener(textFilterWatcher);
 
         filterCategorySpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -550,6 +556,7 @@ public class Notes extends AppCompatActivity {
     }
 
     private void applyFilters() {
+        String title = filterTitle.getText().toString();
         String subtitle = filterSubtitle.getText().toString();
 
         String selectedCat = filterCategorySpinner.getSelectedItem() != null ?
@@ -560,6 +567,7 @@ public class Notes extends AppCompatActivity {
 
         // Filter through adapter
         adapter.filter(
+                title,
                 subtitle,
                 selectedCat,
                 selectedSubcat,
@@ -573,6 +581,7 @@ public class Notes extends AppCompatActivity {
         // Update the displayed notes counter
         updateNotesCountDisplay();
     }
+
     private void updateNotesCountDisplay() {
         if (tvNotesCount != null && adapter != null) {
             int displayedCount = adapter.getItemCount();
@@ -587,7 +596,6 @@ public class Notes extends AppCompatActivity {
                     .setTitleText("Select a Date")
                     .setSelection(MaterialDatePicker.todayInUtcMilliseconds())
                     .build();
-
 
             datePicker.addOnPositiveButtonClickListener(selection -> {
                 // Ensure date formatting uses UTC to prevent 1-day timezone shifting

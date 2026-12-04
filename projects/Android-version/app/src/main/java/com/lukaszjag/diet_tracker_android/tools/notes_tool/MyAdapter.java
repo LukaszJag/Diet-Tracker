@@ -100,6 +100,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     private int sortCriteria = SORT_NONE;
 
     // Cached active filters so resetting sort to SORT_NONE restores original order cleanly
+    private String lastTitle = "";
     private String lastSubtitle = "";
     private String lastMainCategory = "All Categories";
     private String lastSubcategory = "All Subcategories";
@@ -140,7 +141,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     public void setSortCriteria(int criteria) {
         this.sortCriteria = criteria;
         if (criteria == SORT_NONE) {
-            filter(lastSubtitle, lastMainCategory, lastSubcategory,
+            filter(lastTitle, lastSubtitle, lastMainCategory, lastSubcategory,
                     lastShowLearningOnly, lastShowGeneralOnly, lastShowTodayOnly, lastShowToBuyOnly,
                     lastStatusFilter, lastSelectedDates);
         } else {
@@ -300,24 +301,48 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly) {
-        filter(subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", null);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", null);
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        Set<String> selectedDates) {
-        filter(subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", selectedDates);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", selectedDates);
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        String statusFilter) {
-        filter(subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, null);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, null);
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        String statusFilter, Set<String> selectedDates) {
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, selectedDates);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", null);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       Set<String> selectedDates) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", selectedDates);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       String statusFilter) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, null);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       String statusFilter, Set<String> selectedDates) {
+        this.lastTitle = title;
         this.lastSubtitle = subtitle;
         this.lastMainCategory = selectedMainCategory;
         this.lastSubcategory = selectedSubcategory;
@@ -329,6 +354,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         this.lastSelectedDates = (selectedDates != null) ? new HashSet<>(selectedDates) : null;
 
         noteList.clear();
+        String qTitle = (title != null) ? title.toLowerCase().trim() : "";
         String qSub = (subtitle != null) ? subtitle.toLowerCase().trim() : "";
         boolean isAllCategories = (selectedMainCategory == null || selectedMainCategory.equals("All Categories"));
         boolean isAllSubcategories = (selectedSubcategory == null || selectedSubcategory.equals("All Subcategories"));
@@ -336,6 +362,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         boolean hasDateFilter = (selectedDates != null && !selectedDates.isEmpty());
 
         for (Note note : originalList) {
+            boolean matchTitle = qTitle.isEmpty() || (note.getNoteTitle() != null && note.getNoteTitle().toLowerCase().contains(qTitle));
             boolean matchSub = qSub.isEmpty() || (note.getNoteSubtitle() != null && note.getNoteSubtitle().toLowerCase().contains(qSub));
 
             boolean matchCat = true;
@@ -367,7 +394,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
                 matchDate = (created != null && selectedDates.contains(created));
             }
 
-            if (matchSub && matchCat && matchLearning && matchGeneral && matchToday && matchToBuy && matchStatus && matchDate) {
+            if (matchTitle && matchSub && matchCat && matchLearning && matchGeneral && matchToday && matchToBuy && matchStatus && matchDate) {
                 noteList.add(note);
             }
         }
