@@ -401,7 +401,7 @@ public class Notes extends AppCompatActivity {
                         null
                 );
             } else {
-                String currentDate = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
+                String currentDate = getCurrentUtcTimestampForSql();
                 q = QueryMaker.insertNoteQuery(
                         title.getText().toString(),
                         subtitle.getText().toString(),
@@ -439,7 +439,7 @@ public class Notes extends AppCompatActivity {
         // 3. Attach listeners to the custom view buttons (dialog.dismiss() works with no error)
         if (isEditMode) {
             btnMarkAsDone.setOnClickListener(v -> {
-                String completedDate = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
+                String completedDate = getCurrentUtcTimestampForSql();
                 String markDoneQuery = QueryMaker.markNoteAsDoneQuery(note.getId(), completedDate);
                 GetFromSQLDatabase.runAzureQueryAIChat(markDoneQuery, new AzureDataCallback() {
                     @Override
@@ -463,7 +463,7 @@ public class Notes extends AppCompatActivity {
                         .setTitle("Delete Note")
                         .setMessage("Move this note to deleted history?")
                         .setPositiveButton("Yes, Delete", (d, w) -> {
-                            String deletedDate = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
+                            String deletedDate = getCurrentUtcTimestampForSql();
                             String deleteQuery = QueryMaker.markNoteAsDeletedQuery(note.getId(), deletedDate);
                             GetFromSQLDatabase.runAzureQueryAIChat(deleteQuery, new AzureDataCallback() {
                                 @Override
@@ -573,7 +573,6 @@ public class Notes extends AppCompatActivity {
         // Update the displayed notes counter
         updateNotesCountDisplay();
     }
-
     private void updateNotesCountDisplay() {
         if (tvNotesCount != null && adapter != null) {
             int displayedCount = adapter.getItemCount();
@@ -601,5 +600,11 @@ public class Notes extends AppCompatActivity {
 
             datePicker.show(getSupportFragmentManager(), "MATERIAL_DATE_PICKER");
         });
+    }
+
+    private static String getCurrentUtcTimestampForSql() {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return sdf.format(new Date());
     }
 }
