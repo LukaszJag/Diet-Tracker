@@ -130,34 +130,51 @@
             android:scaleY="0.85"/>
     </LinearLayout>
 
-    <!-- Section 4: Creation Dates and Calculations -->
+    <!-- Section 4: Creation Dates, Calculations, and History Date -->
     <LinearLayout
         android:id="@+id/section4"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:layout_marginTop="1dp">
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvDates"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#666666"
+                android:textSize="10sp"
+                android:text="Created: - | Deadline: -" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1"/>
+
+            <TextView
+                android:id="@+id/tvDaysSince"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#D32F2F"
+                android:textSize="10sp"
+                android:textStyle="italic"
+                android:text="0 days since create" />
+        </LinearLayout>
+
+        <!-- Shown ONLY in NotesHistory -->
         <TextView
-            android:id="@+id/tvDates"
+            android:id="@+id/tvHistoryDate"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#666666"
+            android:layout_marginTop="2dp"
+            android:textColor="#2E7D32"
             android:textSize="10sp"
-            android:text="Created: - | Deadline: -" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1"/>
-
-        <TextView
-            android:id="@+id/tvDaysSince"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#D32F2F"
-            android:textSize="10sp"
-            android:textStyle="italic"
-            android:text="0 days since create" />
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

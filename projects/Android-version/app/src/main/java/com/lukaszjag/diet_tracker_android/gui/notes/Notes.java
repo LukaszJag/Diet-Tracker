@@ -439,7 +439,8 @@ public class Notes extends AppCompatActivity {
         // 3. Attach listeners to the custom view buttons (dialog.dismiss() works with no error)
         if (isEditMode) {
             btnMarkAsDone.setOnClickListener(v -> {
-                String markDoneQuery = QueryMaker.markNoteAsDoneQuery(note.getId());
+                String completedDate = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
+                String markDoneQuery = QueryMaker.markNoteAsDoneQuery(note.getId(), completedDate);
                 GetFromSQLDatabase.runAzureQueryAIChat(markDoneQuery, new AzureDataCallback() {
                     @Override
                     public void onSuccess(ArrayList<RowInTable> resultTable) {
@@ -462,7 +463,8 @@ public class Notes extends AppCompatActivity {
                         .setTitle("Delete Note")
                         .setMessage("Move this note to deleted history?")
                         .setPositiveButton("Yes, Delete", (d, w) -> {
-                            String deleteQuery = QueryMaker.markNoteAsDeletedQuery(note.getId());
+                            String deletedDate = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
+                            String deleteQuery = QueryMaker.markNoteAsDeletedQuery(note.getId(), deletedDate);
                             GetFromSQLDatabase.runAzureQueryAIChat(deleteQuery, new AzureDataCallback() {
                                 @Override
                                 public void onSuccess(ArrayList<RowInTable> resultTable) {

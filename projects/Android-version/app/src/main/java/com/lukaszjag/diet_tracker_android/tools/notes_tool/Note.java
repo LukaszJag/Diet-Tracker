@@ -48,6 +48,8 @@ public class Note {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         this.dateCreated = sdf.format(new Date());
         this.dateDeadline = "";
+        this.dateCompleted = "";
+        this.dateDeleted = "";
         this.noteCategory = "Java ecosystem";
         this.noteSubcategory = "Java";
         this.noteUrgently = "no urgent scale";
@@ -55,18 +57,24 @@ public class Note {
         this.isDeleted = false;
     }
 
-    public Note(String noteTitle, String noteSubtitle, String noteDescription) {
-        this();
-        this.noteTitle = noteTitle;
-        this.noteSubtitle = noteSubtitle;
-        this.noteDescription = noteDescription;
-    }
-
+    // Existing 16-arg constructor kept for compatibility
     public Note(long id, String noteTitle, String noteSubtitle, String noteDescription,
                 String noteCategory, String noteSubcategory, String noteUrgently,
                 boolean isLearning, boolean isGeneralToDo, boolean isTodayTask, boolean isToBuyTask,
                 boolean isDone, boolean isDeleted,
                 LearningCategories noteLearningCategories, String dateCreated, String dateDeadline) {
+        this(id, noteTitle, noteSubtitle, noteDescription, noteCategory, noteSubcategory, noteUrgently,
+                isLearning, isGeneralToDo, isTodayTask, isToBuyTask, isDone, isDeleted,
+                noteLearningCategories, dateCreated, dateDeadline, "", "");
+    }
+
+    // New 18-arg constructor with dateCompleted and dateDeleted
+    public Note(long id, String noteTitle, String noteSubtitle, String noteDescription,
+                String noteCategory, String noteSubcategory, String noteUrgently,
+                boolean isLearning, boolean isGeneralToDo, boolean isTodayTask, boolean isToBuyTask,
+                boolean isDone, boolean isDeleted,
+                LearningCategories noteLearningCategories, String dateCreated, String dateDeadline,
+                String dateCompleted, String dateDeleted) {
         this.id = id;
         this.noteTitle = noteTitle;
         this.noteSubtitle = noteSubtitle;
@@ -83,6 +91,8 @@ public class Note {
         this.noteLearningCategories = noteLearningCategories;
         this.dateCreated = dateCreated;
         this.dateDeadline = dateDeadline;
+        this.dateCompleted = dateCompleted;
+        this.dateDeleted = dateDeleted;
     }
 
     public JSONObject toJsonObject() {
@@ -103,6 +113,8 @@ public class Note {
             json.put("isDeleted", isDeleted);
             json.put("dateCreated", dateCreated);
             json.put("dateDeadline", dateDeadline);
+            json.put("dateCompleted", dateCompleted != null ? dateCompleted : "");
+            json.put("dateDeleted", dateDeleted != null ? dateDeleted : "");
 
             if (noteLearningCategories != null) {
                 JSONObject lcJson = new JSONObject();
@@ -135,6 +147,8 @@ public class Note {
             boolean isDeleted = json.optBoolean("isDeleted", false);
             String dateCreated = json.optString("dateCreated", "");
             String dateDeadline = json.optString("dateDeadline", "");
+            String dateCompleted = json.optString("dateCompleted", "");
+            String dateDeleted = json.optString("dateDeleted", "");
 
             LearningCategories lc = null;
             if (json.has("noteLearningCategories")) {
@@ -147,7 +161,7 @@ public class Note {
 
             return new Note(id, title, subtitle, description, category, subcategory, urgently,
                     isLearning, isGeneralToDo, isTodayTask, isToBuyTask, isDone, isDeleted,
-                    lc, dateCreated, dateDeadline);
+                    lc, dateCreated, dateDeadline, dateCompleted, dateDeleted);
         } catch (Exception e) {
             e.printStackTrace();
             return null;
@@ -207,4 +221,8 @@ public class Note {
     public String getDateDeadline() { return dateDeadline; }
     public void setDateDeadline(String dateDeadline) { this.dateDeadline = dateDeadline; }
     public ArrayList<String> getUrgentScaleEnglish() { return urgentScaleEnglish; }
+    public String getDateCompleted() { return dateCompleted; }
+    public void setDateCompleted(String dateCompleted) { this.dateCompleted = dateCompleted; }
+    public String getDateDeleted() { return dateDeleted; }
+    public void setDateDeleted(String dateDeleted) { this.dateDeleted = dateDeleted; }
 }

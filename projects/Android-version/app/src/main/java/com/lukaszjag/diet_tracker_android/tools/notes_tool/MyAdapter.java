@@ -61,7 +61,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     // --- VIEWHOLDER ---
     public static class MyViewHolder extends RecyclerView.ViewHolder {
         public TextView tvNoteIndex;
-        public TextView tv1, tv2, tv3, tvCategory, tvUrgently, tvDates, tvDaysSince;
+        public TextView tv1, tv2, tv3, tvCategory, tvUrgently, tvDates, tvDaysSince, tvHistoryDate;
         public CheckBox cbIsLearning, cbIsGeneralToDo, cbIsTodayTask, cbIsToBuy;
         public View section1, section2, section3, section4;
 
@@ -79,6 +79,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
             cbIsGeneralToDo = itemView.findViewById(R.id.cbIsGeneralToDo);
             cbIsTodayTask = itemView.findViewById(R.id.cbIsTodayTask);
             cbIsToBuy = itemView.findViewById(R.id.cbIsToBuy);
+            tvHistoryDate = itemView.findViewById(R.id.tvHistoryDate);
 
             section1 = itemView.findViewById(R.id.section1);
             section2 = itemView.findViewById(R.id.section2);
@@ -108,8 +109,14 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     private boolean lastShowToBuyOnly = false;
     private String lastStatusFilter = "ALL";
     private Set<String> lastSelectedDates = null;
+    private boolean isHistoryMode = false;
 
     public MyAdapter() {
+        this(false);
+    }
+
+    public MyAdapter(boolean isHistoryMode) {
+        this.isHistoryMode = isHistoryMode;
         this.noteList = new ArrayList<>();
         this.originalList = new ArrayList<>();
     }
@@ -473,6 +480,27 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         holder.tvDaysSince.setText(currentItem.getDaysSinceCreation() + " days since create");
         holder.tvDaysSince.setTextColor(isDarkBg ? Color.parseColor("#FF8A80") : Color.parseColor("#D32F2F"));
 
+        if (holder.tvHistoryDate != null) {
+            if (isHistoryMode) {
+                if (currentItem.isDeleted()) {
+                    holder.tvHistoryDate.setVisibility(View.VISIBLE);
+                    String deletedDate = formatNoteDate(currentItem.getDateDeleted(), "Unknown");
+                    holder.tvHistoryDate.setText("Deleted: " + deletedDate);
+                    holder.tvHistoryDate.setTextColor(isDarkBg ? Color.parseColor("#FF8A80") : Color.parseColor("#C62828"));
+                } else if (currentItem.isDone()) {
+                    holder.tvHistoryDate.setVisibility(View.VISIBLE);
+                    String completedDate = formatNoteDate(currentItem.getDateCompleted(), "Unknown");
+                    holder.tvHistoryDate.setText("Completed: " + completedDate);
+                    holder.tvHistoryDate.setTextColor(isDarkBg ? Color.parseColor("#A5D6A7") : Color.parseColor("#2E7D32"));
+                } else {
+                    holder.tvHistoryDate.setVisibility(View.GONE);
+                }
+            } else {
+                // Never show done/deleted dates in active Notes screen
+                holder.tvHistoryDate.setVisibility(View.GONE);
+            }
+        }
+
         holder.itemView.setOnClickListener(v -> {
             int pos = holder.getAdapterPosition();
             if (listener != null && pos != RecyclerView.NO_POSITION) listener.onItemClick(pos, noteList.get(pos));
@@ -490,7 +518,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         notifyDataSetChanged();
     }
 
-    private String normalizeDateFractionalSeconds(String trimmedDate) {
+    private static String normalizeDateFractionalSeconds(String trimmedDate) {
         Matcher fracMatcher = FRACTIONAL_SECONDS_PATTERN.matcher(trimmedDate);
         if (!fracMatcher.find()) {
             return trimmedDate;
@@ -532,10 +560,11 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         return null;
     }
 
-    private String formatNoteDate(String rawDate, String emptyFallback) {
+    public static String formatNoteDate(String rawDate, String emptyFallback) {
         if (rawDate == null || rawDate.trim().isEmpty()
                 || "null".equalsIgnoreCase(rawDate.trim())
-                || "none".equalsIgnoreCase(rawDate.trim())) {
+                || "none".equalsIgnoreCase(rawDate.trim())
+                || "unknown".equalsIgnoreCase(rawDate.trim())) {
             return emptyFallback;
         }
 

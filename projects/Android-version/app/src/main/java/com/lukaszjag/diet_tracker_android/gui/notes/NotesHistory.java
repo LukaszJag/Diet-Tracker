@@ -58,7 +58,7 @@ public class NotesHistory extends AppCompatActivity {
 
         recyclerView = findViewById(R.id.recyclerViewHistory);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new MyAdapter();
+        adapter = new MyAdapter(true);
         recyclerView.setAdapter(adapter);
 
         adapter.setOnItemClickListener((position, note) -> showHistoryActionDialog(note));
@@ -206,7 +206,9 @@ public class NotesHistory extends AppCompatActivity {
                                 isDeleted,
                                 null,
                                 row.getValue("date_created"),
-                                row.getValue("date_deadline")
+                                row.getValue("date_deadline"),
+                                row.getValue("date_completed"),
+                                row.getValue("date_deleted")
                         );
                         loadedNotes.add(note);
                     }
@@ -223,11 +225,18 @@ public class NotesHistory extends AppCompatActivity {
     }
 
     private void showHistoryActionDialog(Note note) {
-        String statusLabel = note.isDeleted() ? "Status: DELETED" : "Status: DONE";
+        String statusInfo;
+        if (note.isDeleted()) {
+            String deletedDate = MyAdapter.formatNoteDate(note.getDateDeleted(), "Unknown");
+            statusInfo = "Status: DELETED\nDeleted Date: " + deletedDate;
+        } else {
+            String completedDate = MyAdapter.formatNoteDate(note.getDateCompleted(), "Unknown");
+            statusInfo = "Status: DONE\nCompleted Date: " + completedDate;
+        }
 
         new AlertDialog.Builder(this)
                 .setTitle(note.getNoteTitle())
-                .setMessage(statusLabel + "\n\nSubtitle: " + note.getNoteSubtitle() +
+                .setMessage(statusInfo + "\n\nSubtitle: " + note.getNoteSubtitle() +
                         "\nDescription: " + note.getNoteDescription() +
                         "\nCategory: " + note.getNoteCategory() + " / " + note.getNoteSubcategory())
                 .setPositiveButton("Restore to Active", (dialog, which) -> {

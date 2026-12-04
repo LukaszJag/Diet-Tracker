@@ -36,9 +36,24 @@ public class QueryMaker {
         return "SET NOCOUNT ON; UPDATE [diet_tracker_schema].[notes] SET [is_deleted] = 1 WHERE [id] = " + id + "; SELECT 1 AS success;";
     }
 
+    public static String markNoteAsDoneQuery(long id, String completedDate) {
+        String sqlCompleted = (completedDate == null || completedDate.trim().isEmpty())
+                ? "NULL" : "'" + completedDate.replace("'", "''") + "'";
+        return "SET NOCOUNT ON; UPDATE [diet_tracker_schema].[notes] SET [is_done] = 1, [date_completed] = "
+                + sqlCompleted + " WHERE [id] = " + id + "; SELECT 1 AS success;";
+    }
+
+    public static String markNoteAsDeletedQuery(long id, String deletedDate) {
+        String sqlDeleted = (deletedDate == null || deletedDate.trim().isEmpty())
+                ? "NULL" : "'" + deletedDate.replace("'", "''") + "'";
+        return "SET NOCOUNT ON; UPDATE [diet_tracker_schema].[notes] SET [is_deleted] = 1, [date_deleted] = "
+                + sqlDeleted + " WHERE [id] = " + id + "; SELECT 1 AS success;";
+    }
+
     // Restore note back to active
     public static String restoreNoteQuery(long id) {
-        return "SET NOCOUNT ON; UPDATE [diet_tracker_schema].[notes] SET [is_deleted] = 0, [is_done] = 0 WHERE [id] = " + id + "; SELECT 1 AS success;";
+        return "SET NOCOUNT ON; UPDATE [diet_tracker_schema].[notes] SET [is_deleted] = 0, [is_done] = 0, " +
+                "[date_completed] = NULL, [date_deleted] = NULL WHERE [id] = " + id + "; SELECT 1 AS success;";
     }
 
     // Permanent deletion from database
