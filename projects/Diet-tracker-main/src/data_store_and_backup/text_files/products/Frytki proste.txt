@@ -1,0 +1,9 @@
+Name: Frytki proste
+Brand: Mr. Potato
+Package has: 1000.0
+Macro for: 100.0
+KCal: 123.0
+Protein: 2.4
+Fat: 405.0
+Carbs: 16.0
+Comment optional: Dane z opakowania

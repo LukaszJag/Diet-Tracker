@@ -1,0 +1,9 @@
+Name: Sos boloński
+Brand: Pudliszki
+Package has: 480.0
+Macro for: 100.0
+KCal: 46.0
+Protein: 1.5
+Fat: 0.5
+Carbs: 8.4
+Comment optional: Link: https://leclerc.com.pl/pudliszki-sos-bolonski
