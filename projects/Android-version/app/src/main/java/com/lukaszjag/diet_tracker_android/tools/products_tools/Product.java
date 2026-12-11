@@ -12,6 +12,12 @@ public class Product {
 
     // Added support parameters
     private String mealName;
+    private String rowId;
+    private String dayDate;
+    private double per100Kcal;
+    private double per100Protein;
+    private double per100Fat;
+    private double per100Carbs;
     private float consumedKcal;
     private float consumedProtein;
     private float consumedFat;
@@ -145,6 +151,24 @@ public class Product {
     public float getConsumedCarbs() {
         return consumedCarbs;
     }
+
+    public String getRowId() { return rowId; }
+    public void setRowId(String rowId) { this.rowId = rowId; }
+
+    public String getDayDate() { return dayDate; }
+    public void setDayDate(String dayDate) { this.dayDate = dayDate; }
+
+    public double getPer100Kcal() { return per100Kcal; }
+    public void setPer100Kcal(double per100Kcal) { this.per100Kcal = per100Kcal; }
+
+    public double getPer100Protein() { return per100Protein; }
+    public void setPer100Protein(double per100Protein) { this.per100Protein = per100Protein; }
+
+    public double getPer100Fat() { return per100Fat; }
+    public void setPer100Fat(double per100Fat) { this.per100Fat = per100Fat; }
+
+    public double getPer100Carbs() { return per100Carbs; }
+    public void setPer100Carbs(double per100Carbs) { this.per100Carbs = per100Carbs; }
 
     @Override
     public String toString() {

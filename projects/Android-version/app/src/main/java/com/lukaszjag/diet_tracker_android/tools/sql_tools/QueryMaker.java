@@ -233,4 +233,98 @@ public class QueryMaker {
         String safePrefix = prefix != null ? prefix.replace("'", "''") : "";
         return "SET NOCOUNT ON; DELETE FROM [diet_tracker_schema].[app_settings] WHERE CHARINDEX(N'" + safePrefix + "', [setting_key]) = 1; SELECT 1 AS success;";
     }
+
+    private static String buildCalendarRowWhereClause(
+            String rowId, String dayDate, String mealName, String productName, double amount) {
+
+        if (rowId != null && !rowId.trim().isEmpty() && !"null".equalsIgnoreCase(rowId.trim())) {
+            return "[row_id] = '" + rowId.replace("'", "''") + "'";
+        }
+
+        StringBuilder where = new StringBuilder();
+        String datePart = (dayDate != null && dayDate.length() >= 10) ? dayDate.substring(0, 10) : (dayDate != null ? dayDate : "");
+        where.append("[day_date] LIKE '%").append(datePart.replace("'", "''")).append("%'");
+
+        if (mealName == null || mealName.trim().isEmpty() || "null".equalsIgnoreCase(mealName.trim())) {
+            where.append(" AND [meal_name] IS NULL");
+        } else {
+            where.append(" AND [meal_name] = N'").append(mealName.replace("'", "''")).append("'");
+        }
+
+        if (productName == null || productName.trim().isEmpty() || "null".equalsIgnoreCase(productName.trim())) {
+            where.append(" AND [product_name] IS NULL");
+        } else {
+            where.append(" AND [product_name] = N'").append(productName.replace("'", "''")).append("'");
+        }
+
+        where.append(" AND ABS([amount_of_product] - ").append(amount).append(") < 0.01");
+        return where.toString();
+    }
+
+    public static String updateMealInCalendarTable(
+            String rowId,
+            String oldDayDate,
+            String oldMealName,
+            String oldProductName,
+            double oldAmount,
+            String newMealName,
+            double newAmountOfProduct,
+            String newProductName,
+            double newKcal,
+            double newProtein,
+            double newFat,
+            double newCarbs,
+            String newCommentOptional,
+            double newKcalConsume,
+            double newCarbsConsume,
+            double newFatConsume,
+            double newProteinConsume) {
+
+        String sqlMealName = (newMealName == null || newMealName.trim().isEmpty())
+                ? "NULL" : "N'" + newMealName.replace("'", "''") + "'";
+        String sqlProductName = (newProductName == null || newProductName.trim().isEmpty())
+                ? "NULL" : "N'" + newProductName.replace("'", "''") + "'";
+        String sqlComment = (newCommentOptional == null || newCommentOptional.equalsIgnoreCase("none")
+                || newCommentOptional.equalsIgnoreCase("null") || newCommentOptional.trim().isEmpty())
+                ? "NULL" : "N'" + newCommentOptional.replace("'", "''") + "'";
+
+        boolean hasRowId = rowId != null && !rowId.trim().isEmpty() && !"null".equalsIgnoreCase(rowId.trim());
+        String updatePrefix = hasRowId
+                ? "UPDATE [diet_tracker_schema].[calendar]"
+                : "UPDATE TOP (1) [diet_tracker_schema].[calendar]";
+
+        String whereClause = buildCalendarRowWhereClause(rowId, oldDayDate, oldMealName, oldProductName, oldAmount);
+
+        return "SET NOCOUNT ON; " +
+                updatePrefix + " SET " +
+                "[meal_name] = " + sqlMealName + ", " +
+                "[amount_of_product] = " + newAmountOfProduct + ", " +
+                "[product_name] = " + sqlProductName + ", " +
+                "[kcal] = " + newKcal + ", " +
+                "[protein] = " + newProtein + ", " +
+                "[fat] = " + newFat + ", " +
+                "[carbs] = " + newCarbs + ", " +
+                "[comment_optional] = " + sqlComment + ", " +
+                "[kcal_consume] = " + newKcalConsume + ", " +
+                "[carbs_consume] = " + newCarbsConsume + ", " +
+                "[fat_consume] = " + newFatConsume + ", " +
+                "[protein_consume] = " + newProteinConsume + " " +
+                "WHERE " + whereClause + "; " +
+                "SELECT 1 AS success;";
+    }
+
+    public static String deleteMealFromCalendarTable(
+            String rowId, String dayDate, String mealName, String productName, double amount) {
+
+        boolean hasRowId = rowId != null && !rowId.trim().isEmpty() && !"null".equalsIgnoreCase(rowId.trim());
+        String deletePrefix = hasRowId
+                ? "DELETE FROM [diet_tracker_schema].[calendar]"
+                : "DELETE TOP (1) FROM [diet_tracker_schema].[calendar]";
+
+        String whereClause = buildCalendarRowWhereClause(rowId, dayDate, mealName, productName, amount);
+
+        return "SET NOCOUNT ON; " +
+                deletePrefix + " WHERE " + whereClause + "; " +
+                "SELECT 1 AS success;";
+    }
 }
