@@ -29,6 +29,11 @@
         </activity>
 
         <activity
+            android:name=".gui.diet.AddProductActivity"
+            android:exported="false"
+            android:label="Add New Product" />
+
+        <activity
             android:name=".gui.settings.SettingsActivity"
             android:exported="false"
             android:label="Settings" />

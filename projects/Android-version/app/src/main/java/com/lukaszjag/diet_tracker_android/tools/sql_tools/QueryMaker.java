@@ -327,4 +327,56 @@ public class QueryMaker {
                 deletePrefix + " WHERE " + whereClause + "; " +
                 "SELECT 1 AS success;";
     }
+
+    public static String getProductByExactNameCaseInsensitive(String productName) {
+        String escapedName = productName != null ? productName.trim().replace("'", "''") : "";
+        return "SELECT * FROM [diet_tracker_schema].[product_table] WHERE LOWER(product_name) = LOWER(N'" + escapedName + "')";
+    }
+
+    public static String insertProductToProductTable(
+            String productName,
+            String productBrand,
+            double productPackageHas,
+            double productMacroFor,
+            double productKcal,
+            double productProtein,
+            double productFat,
+            double productCarbs,
+            String commentOptional) {
+
+        String safeName = productName != null ? productName.trim().replace("'", "''") : "";
+        String sqlProductName = "N'" + safeName + "'";
+
+        String sqlProductBrand = (productBrand == null || productBrand.trim().isEmpty())
+                ? "N''" : "N'" + productBrand.trim().replace("'", "''") + "'";
+
+        String sqlComment = (commentOptional == null
+                || commentOptional.trim().isEmpty()
+                || commentOptional.trim().equalsIgnoreCase("none"))
+                ? "NULL" : "N'" + commentOptional.trim().replace("'", "''") + "'";
+
+        return "SET NOCOUNT ON; " +
+                "INSERT INTO [diet_tracker_schema].[product_table] " +
+                "([product_name], [product_brand], [product_package_has], [product_macro_for], " +
+                "[product_kcal], [product_protein], [product_fat], [product_carbs], [comment_optional]) " +
+                "VALUES (" +
+                sqlProductName + ", " +
+                sqlProductBrand + ", " +
+                formatSqlNumber(productPackageHas) + ", " +
+                formatSqlNumber(productMacroFor) + ", " +
+                formatSqlNumber(productKcal) + ", " +
+                formatSqlNumber(productProtein) + ", " +
+                formatSqlNumber(productFat) + ", " +
+                formatSqlNumber(productCarbs) + ", " +
+                sqlComment +
+                "); " +
+                "SELECT 1 AS success;";
+    }
+
+    private static String formatSqlNumber(double value) {
+        if (Math.abs(value - Math.rint(value)) < 1e-6) {
+            return String.format(java.util.Locale.US, "%.0f", value);
+        }
+        return String.format(java.util.Locale.US, "%.2f", value);
+    }
 }

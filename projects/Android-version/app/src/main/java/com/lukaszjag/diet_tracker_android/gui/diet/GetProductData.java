@@ -1,7 +1,7 @@
 package com.lukaszjag.diet_tracker_android.gui.diet;
 
 import android.app.AlertDialog;
-import android.content.DialogInterface;
+import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -14,6 +14,8 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.datepicker.MaterialDatePicker;
@@ -46,6 +48,7 @@ public class GetProductData extends AppCompatActivity {
 
     //<editor-fold desc="Button">
     private Button getProductFromDatabase;
+    private Button addNewProductButton;
     private Button previousButton;
     private Button nextButton;
     private Button dateDataButton;
@@ -74,6 +77,9 @@ public class GetProductData extends AppCompatActivity {
 
     private TextView dateDataTextView;
     //</editor-fold>
+    //</editor-fold>
+
+    private ActivityResultLauncher<Intent> addProductLauncher;
 
     //<editor-fold desc="Gather Information From UI - Variables">
     String dayDate;
@@ -102,6 +108,7 @@ public class GetProductData extends AppCompatActivity {
     String rawCarbs;
     //</editor-fold>
     //</editor-fold>
+    //</editor-fold>
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,6 +120,21 @@ public class GetProductData extends AppCompatActivity {
         );
 
         setContentView(R.layout.get_product_data);
+
+        addProductLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        String addedName = result.getData().getStringExtra(AddProductActivity.EXTRA_ADDED_PRODUCT_NAME);
+                        String addedBrand = result.getData().getStringExtra(AddProductActivity.EXTRA_ADDED_PRODUCT_BRAND);
+                        if (addedName != null && !addedName.trim().isEmpty()) {
+                            productNameEditText.setText(addedName);
+                            fetchProductsFromDatabase(addedName, addedName, addedBrand);
+                        }
+                    }
+                }
+        );
+
         setupAllElements();
     }
 
@@ -142,6 +164,7 @@ public class GetProductData extends AppCompatActivity {
         mealNameSpinner = findViewById(R.id.mealNameSpinner);
 
         getProductFromDatabase = findViewById(R.id.getProductFromDatabase);
+        addNewProductButton = findViewById(R.id.addNewProductButton);
         previousButton = findViewById(R.id.previousButton);
         nextButton = findViewById(R.id.nextButton);
         dateDataButton = findViewById(R.id.datePickButton);
@@ -157,6 +180,7 @@ public class GetProductData extends AppCompatActivity {
         kcalLabel = findViewById(R.id.kcalLabel);
         proteinLabel = findViewById(R.id.proteinLabel);
         fatLabel = findViewById(R.id.fatLabel);
+        carbsLabel = findViewById(R.id.carbsLabel);
 
         brandValueTextView = findViewById(R.id.brandValueTextView);
         kcalValueTextView = findViewById(R.id.kcalValueTextView);
@@ -169,7 +193,7 @@ public class GetProductData extends AppCompatActivity {
     }
 
     private void setValuesToMacroUITable() {
-        brandValueTextView.setText(productBrand != null ? productBrand : "-");
+        brandValueTextView.setText((productBrand != null && !productBrand.trim().isEmpty()) ? productBrand : "-");
         kcalValueTextView.setText(String.format(Locale.getDefault(), "%.0f", kcal));
         proteinValueTextView.setText(String.format(Locale.getDefault(), "%.1f", protein));
         fatValueTextView.setText(String.format(Locale.getDefault(), "%.1f", fat));
@@ -190,20 +214,23 @@ public class GetProductData extends AppCompatActivity {
 
         // Fetch brand from product row if available, otherwise fallback
         String fetchedBrand = products.get(counter).getValue("brand_name");
-        if (fetchedBrand == null) {
+        if (fetchedBrand == null || "null".equalsIgnoreCase(fetchedBrand.trim()) || fetchedBrand.trim().isEmpty()) {
             fetchedBrand = products.get(counter).getValue("product_brand");
         }
-        productBrand = (fetchedBrand != null) ? fetchedBrand : "";
+        productBrand = (fetchedBrand != null && !"null".equalsIgnoreCase(fetchedBrand.trim()) && !fetchedBrand.trim().isEmpty())
+                ? fetchedBrand : "-";
 
         productComment = products.get(counter).getValue("comment_optional");
-        if (productComment == null) productComment = "none";
+        if (productComment == null || "null".equalsIgnoreCase(productComment.trim()) || productComment.trim().isEmpty()) {
+            productComment = "none";
+        }
 
         if (productSpinner.getSelectedItem() != null) {
             productName = productSpinner.getSelectedItem().toString();
         }
 
         // 1. Safe parsing of weight
-        String amountOfProductTmp = weightEditText.getText().toString().trim();
+        String amountOfProductTmp = weightEditText.getText().toString().trim().replace(',', '.');
         try {
             if (!amountOfProductTmp.isEmpty()) {
                 amountOfProduct = Double.parseDouble(amountOfProductTmp);
@@ -269,51 +296,91 @@ public class GetProductData extends AppCompatActivity {
         Log.d("DIET_DEBUG", "kcal: " + kcal + " | protein: " + protein + " | fat: " + fat + " | carbs: " + carbs);
     }
 
+    private void fetchProductsFromDatabase(String searchText, String exactNameToSelect, String exactBrandToSelect) {
+        String query = QueryMaker.getAllProductTableLikeProductNameCaseInsensitive(searchText);
+
+        GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                // Always perform UI updates on the Main UI thread
+                runOnUiThread(() -> {
+                    products = resultTable != null ? resultTable : new ArrayList<>();
+                    counter = 0;
+
+                    Toast.makeText(GetProductData.this, "Found " + products.size() + " products", Toast.LENGTH_SHORT).show();
+
+                    List<String> productList = new ArrayList<>();
+                    for (int i = 0; i < products.size(); i++) {
+                        productList.add(products.get(i).getValue("product_name"));
+                    }
+
+                    ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                            GetProductData.this,
+                            android.R.layout.simple_spinner_item,
+                            productList
+                    );
+                    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                    productSpinner.setAdapter(adapter);
+
+                    if (!products.isEmpty()) {
+                        if (exactNameToSelect != null) {
+                            for (int i = 0; i < products.size(); i++) {
+                                String rowName = products.get(i).getValue("product_name");
+                                if (rowName != null && rowName.equalsIgnoreCase(exactNameToSelect.trim())) {
+                                    counter = i;
+                                    String rowBrand = products.get(i).getValue("brand_name");
+                                    if (rowBrand == null || "null".equalsIgnoreCase(rowBrand.trim()) || rowBrand.trim().isEmpty()) {
+                                        rowBrand = products.get(i).getValue("product_brand");
+                                    }
+                                    if (exactBrandToSelect == null || exactBrandToSelect.trim().isEmpty()
+                                            || (rowBrand != null && rowBrand.equalsIgnoreCase(exactBrandToSelect.trim()))) {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        productSpinner.setSelection(counter);
+                        productNameTextView.setText(products.get(counter).getValue("product_name"));
+                        getMacroValues();
+                        setValuesToMacroUITable();
+                    } else {
+                        productName = null;
+                        productNameTextView.setText("No product found");
+                        productBrand = "-";
+                        productComment = "none";
+                        kcal = 0.0;
+                        protein = 0.0;
+                        fat = 0.0;
+                        carbs = 0.0;
+                        setValuesToMacroUITable();
+                    }
+                });
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                runOnUiThread(() ->
+                        Toast.makeText(GetProductData.this, "Failed to get data: " + errorMessage, Toast.LENGTH_SHORT).show()
+                );
+            }
+        });
+    }
+
     private void addListeners() {
         productCommentButton.setOnClickListener(v -> showSimpleDialog());
 
+        addNewProductButton.setOnClickListener(v -> {
+            Intent intent = new Intent(GetProductData.this, AddProductActivity.class);
+            intent.putExtra(AddProductActivity.EXTRA_RETURN_TO_MEAL, true);
+            intent.putExtra(AddProductActivity.EXTRA_INITIAL_PRODUCT_NAME,
+                    productNameEditText.getText().toString().trim());
+            addProductLauncher.launch(intent);
+        });
+
         getProductFromDatabase.setOnClickListener(v -> {
             String searchText = productNameEditText.getText().toString().trim();
-            String query = QueryMaker.getAllProductTableLikeProductNameCaseInsensitive(searchText);
-
-            GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
-                @Override
-                public void onSuccess(ArrayList<RowInTable> resultTable) {
-                    // Always perform UI updates on the Main UI thread
-                    runOnUiThread(() -> {
-                        products = resultTable;
-                        counter = 0;
-
-                        Toast.makeText(GetProductData.this, "Found " + products.size() + " products", Toast.LENGTH_SHORT).show();
-
-                        List<String> productList = new ArrayList<>();
-                        for (int i = 0; i < products.size(); i++) {
-                            productList.add(products.get(i).getValue("product_name"));
-                        }
-
-                        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                                GetProductData.this,
-                                android.R.layout.simple_spinner_item,
-                                productList
-                        );
-                        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-                        productSpinner.setAdapter(adapter);
-
-                        if (!products.isEmpty()) {
-                            productNameTextView.setText(products.get(0).getValue("product_name"));
-                            getMacroValues();
-                            setValuesToMacroUITable();
-                        }
-                    });
-                }
-
-                @Override
-                public void onFailure(String errorMessage) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(GetProductData.this, "Failed to get data: " + errorMessage, Toast.LENGTH_SHORT).show();
-                    });
-                }
-            });
+            fetchProductsFromDatabase(searchText, null, null);
         });
 
         nextButton.setOnClickListener(view -> {
@@ -378,7 +445,7 @@ public class GetProductData extends AppCompatActivity {
         acceptButton.setOnClickListener(v -> {
             getMacroValues();
 
-            if (productName == null || productName.trim().isEmpty()) {
+            if (products.isEmpty() || productName == null || productName.trim().isEmpty()) {
                 Toast.makeText(GetProductData.this, "Please select a product first", Toast.LENGTH_SHORT).show();
                 return;
             }

@@ -68,6 +68,15 @@
                     app:backgroundTint="@null" />
 
                 <Button
+                    android:id="@+id/addProductButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/buttons_main"
+                    android:text="Add new product"
+                    app:backgroundTint="@null" />
+
+                <Button
                     android:id="@+id/getDayDataButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

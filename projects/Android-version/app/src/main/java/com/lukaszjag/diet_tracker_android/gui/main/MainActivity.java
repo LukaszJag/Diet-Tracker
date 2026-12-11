@@ -18,10 +18,12 @@ import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 import com.lukaszjag.diet_tracker_android.tools.widget.WidgetColorSettingsActivity;
 import com.lukaszjag.diet_tracker_android.gui.settings.SettingsActivity;
+import com.lukaszjag.diet_tracker_android.gui.diet.AddProductActivity;
 public class MainActivity extends AppCompatActivity {
 
     // Diet
     private Button addMealButton;
+    private Button addProductButton;
     private Button getDayDataButton;
 
     // Notes
@@ -32,6 +34,7 @@ public class MainActivity extends AppCompatActivity {
     private Button widgetSettingsButton;
     private Button appSettingsButton;
     private Button settingsButton;
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +61,7 @@ public class MainActivity extends AppCompatActivity {
     private void setupUIComponents() {
         // Diet
         addMealButton = findViewById(R.id.addMealButton);
+        addProductButton = findViewById(R.id.addProductButton);
         getDayDataButton = findViewById(R.id.getDayDataButton);
 
         // Notes
@@ -90,6 +94,11 @@ public class MainActivity extends AppCompatActivity {
 
         notesHistoryButton.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, NotesHistory.class);
+            startActivity(intent);
+        });
+
+        addProductButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, AddProductActivity.class);
             startActivity(intent);
         });
 
