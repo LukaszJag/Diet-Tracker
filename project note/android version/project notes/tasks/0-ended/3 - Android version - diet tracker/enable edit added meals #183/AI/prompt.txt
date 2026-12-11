@@ -1,0 +1,8 @@
+I want to able edit meal in get day data but only:
+
+meal
+Amount
+Product
+delete product from all database
+
+
