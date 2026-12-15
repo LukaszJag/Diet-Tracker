@@ -9,16 +9,16 @@ import android.widget.Button;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.diet.AddProductActivity;
 import com.lukaszjag.diet_tracker_android.gui.diet.GetProductData;
 import com.lukaszjag.diet_tracker_android.gui.diet.day_data_view.DayData;
 import com.lukaszjag.diet_tracker_android.gui.notes.Notes;
 import com.lukaszjag.diet_tracker_android.gui.notes.NotesHistory;
-import com.lukaszjag.diet_tracker_android.gui.settings.AppSettingsActivity;
+import com.lukaszjag.diet_tracker_android.gui.settings.SettingsActivity;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
-import com.lukaszjag.diet_tracker_android.tools.widget.WidgetColorSettingsActivity;
-import com.lukaszjag.diet_tracker_android.gui.settings.SettingsActivity;
-import com.lukaszjag.diet_tracker_android.gui.diet.AddProductActivity;
+import com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider;
+
 public class MainActivity extends AppCompatActivity {
 
     // Diet
@@ -31,10 +31,7 @@ public class MainActivity extends AppCompatActivity {
     private Button notesHistoryButton;
 
     // Settings
-    private Button widgetSettingsButton;
-    private Button appSettingsButton;
     private Button settingsButton;
-
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,10 +40,12 @@ public class MainActivity extends AppCompatActivity {
 
         setupUIComponents();
         addListeners();
+        ThemeHelper.applyMainActivityTheme(this);
 
         AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
             if (success) {
-                ThemeHelper.applyButtonTheme(MainActivity.this);
+                ThemeHelper.applyMainActivityTheme(MainActivity.this);
+                DietWidgetProvider.forceWidgetUpdate(MainActivity.this);
             }
         }));
     }
@@ -54,8 +53,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Dynamically applies the chosen button theme color
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applyMainActivityTheme(this);
     }
 
     private void setupUIComponents() {
@@ -69,8 +67,6 @@ public class MainActivity extends AppCompatActivity {
         notesHistoryButton = findViewById(R.id.notesHistoryButton);
 
         // Settings
-        widgetSettingsButton = findViewById(R.id.widgetSettingsButton);
-        appSettingsButton = findViewById(R.id.appSettingsButton);
         settingsButton = findViewById(R.id.settingsButton);
     }
 
@@ -103,20 +99,6 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Settings
-        if (widgetSettingsButton != null) {
-            widgetSettingsButton.setOnClickListener(v -> {
-                Intent intent = new Intent(MainActivity.this, WidgetColorSettingsActivity.class);
-                startActivity(intent);
-            });
-        }
-
-        if (appSettingsButton != null) {
-            appSettingsButton.setOnClickListener(v -> {
-                Intent intent = new Intent(MainActivity.this, AppSettingsActivity.class);
-                startActivity(intent);
-            });
-        }
-
         if (settingsButton != null) {
             settingsButton.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, SettingsActivity.class);
@@ -134,7 +116,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.action_settings) {
-            startActivity(new Intent(MainActivity.this, AppSettingsActivity.class));
+            startActivity(new Intent(MainActivity.this, SettingsActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);

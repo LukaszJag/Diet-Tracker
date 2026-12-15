@@ -6,6 +6,8 @@ import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.RowInTable;
 
 import java.util.ArrayList;
@@ -72,6 +74,13 @@ public class DietWidgetService extends RemoteViewsService {
             views.setTextViewText(R.id.itemProductDetails, details);
 
             views.setTextViewText(R.id.itemProductKcal, String.format(Locale.getDefault(), "%.0f kcal", kcal));
+
+            views.setTextColor(R.id.itemProductName,
+                    AppSettings.getAppColorByKey(context, AppColorConfig.KEY_WIDGET_ITEM_TITLE));
+            views.setTextColor(R.id.itemProductDetails,
+                    AppSettings.getAppColorByKey(context, AppColorConfig.KEY_WIDGET_ITEM_DETAILS));
+            views.setTextColor(R.id.itemProductKcal,
+                    AppSettings.getAppColorByKey(context, AppColorConfig.KEY_MACRO_KCAL));
 
             return views;
         }

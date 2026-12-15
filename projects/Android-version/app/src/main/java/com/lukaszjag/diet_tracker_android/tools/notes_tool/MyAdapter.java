@@ -14,7 +14,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.lukaszjag.diet_tracker_android.R;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.NoteCategoryData;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -62,8 +64,9 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     public static class MyViewHolder extends RecyclerView.ViewHolder {
         public TextView tvNoteIndex;
         public TextView tv1, tv2, tv3, tvCategory, tvUrgently, tvDates, tvDaysSince, tvHistoryDate;
-        public CheckBox cbIsLearning, cbIsGeneralToDo, cbIsTodayTask, cbIsToBuy;
+        public CheckBox cbIsLearning, cbIsGeneralToDo, cbIsTodayTask, cbIsToBuy, cbIsWeekly, cbIsMonthly;
         public View section1, section2, section3, section4;
+        public long appliedUiVersion = -1L;
 
         public MyViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -79,12 +82,21 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
             cbIsGeneralToDo = itemView.findViewById(R.id.cbIsGeneralToDo);
             cbIsTodayTask = itemView.findViewById(R.id.cbIsTodayTask);
             cbIsToBuy = itemView.findViewById(R.id.cbIsToBuy);
+            cbIsWeekly = itemView.findViewById(R.id.cbIsWeekly);
+            cbIsMonthly = itemView.findViewById(R.id.cbIsMonthly);
             tvHistoryDate = itemView.findViewById(R.id.tvHistoryDate);
 
             section1 = itemView.findViewById(R.id.section1);
             section2 = itemView.findViewById(R.id.section2);
             section3 = itemView.findViewById(R.id.section3);
             section4 = itemView.findViewById(R.id.section4);
+
+            NotesUiHelper.anchorScalePivotLeftCenter(cbIsLearning);
+            NotesUiHelper.anchorScalePivotLeftCenter(cbIsGeneralToDo);
+            NotesUiHelper.anchorScalePivotLeftCenter(cbIsTodayTask);
+            NotesUiHelper.anchorScalePivotLeftCenter(cbIsToBuy);
+            NotesUiHelper.anchorScalePivotLeftCenter(cbIsWeekly);
+            NotesUiHelper.anchorScalePivotLeftCenter(cbIsMonthly);
         }
     }
 
@@ -108,9 +120,14 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     private boolean lastShowGeneralOnly = false;
     private boolean lastShowTodayOnly = false;
     private boolean lastShowToBuyOnly = false;
+    private boolean lastShowWeeklyOnly = false;
+    private boolean lastShowMonthlyOnly = false;
     private String lastStatusFilter = "ALL";
     private Set<String> lastSelectedDates = null;
     private boolean isHistoryMode = false;
+
+    private NotesUiHelper.ItemSizeSnapshot uiSizeSnapshot;
+    private long uiSizeVersion = 1L;
 
     public MyAdapter() {
         this(false);
@@ -120,6 +137,13 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         this.isHistoryMode = isHistoryMode;
         this.noteList = new ArrayList<>();
         this.originalList = new ArrayList<>();
+    }
+
+    public void refreshUiSizes(Context context) {
+        if (context == null) return;
+        uiSizeVersion++;
+        uiSizeSnapshot = new NotesUiHelper.ItemSizeSnapshot(context, uiSizeVersion);
+        notifyDataSetChanged();
     }
 
     public List<Note> getOriginalList() {
@@ -143,6 +167,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         if (criteria == SORT_NONE) {
             filter(lastTitle, lastSubtitle, lastMainCategory, lastSubcategory,
                     lastShowLearningOnly, lastShowGeneralOnly, lastShowTodayOnly, lastShowToBuyOnly,
+                    lastShowWeeklyOnly, lastShowMonthlyOnly,
                     lastStatusFilter, lastSelectedDates);
         } else {
             applySort();
@@ -301,46 +326,67 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly) {
-        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", null);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, "ALL", null);
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        Set<String> selectedDates) {
-        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", selectedDates);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, "ALL", selectedDates);
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        String statusFilter) {
-        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, null);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, statusFilter, null);
     }
 
     public void filter(String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        String statusFilter, Set<String> selectedDates) {
-        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, selectedDates);
+        filter("", subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, statusFilter, selectedDates);
     }
 
     public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly) {
-        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", null);
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, "ALL", null);
     }
 
     public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        Set<String> selectedDates) {
-        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, "ALL", selectedDates);
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, "ALL", selectedDates);
     }
 
     public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        String statusFilter) {
-        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, statusFilter, null);
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, statusFilter, null);
     }
 
     public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       String statusFilter, Set<String> selectedDates) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, false, false, statusFilter, selectedDates);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       boolean showWeeklyOnly, boolean showMonthlyOnly,
+                       Set<String> selectedDates) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, showWeeklyOnly, showMonthlyOnly, "ALL", selectedDates);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       boolean showWeeklyOnly, boolean showMonthlyOnly,
+                       String statusFilter) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly, showWeeklyOnly, showMonthlyOnly, statusFilter, null);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       boolean showWeeklyOnly, boolean showMonthlyOnly,
                        String statusFilter, Set<String> selectedDates) {
         this.lastTitle = title;
         this.lastSubtitle = subtitle;
@@ -350,6 +396,8 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         this.lastShowGeneralOnly = showGeneralOnly;
         this.lastShowTodayOnly = showTodayOnly;
         this.lastShowToBuyOnly = showToBuyOnly;
+        this.lastShowWeeklyOnly = showWeeklyOnly;
+        this.lastShowMonthlyOnly = showMonthlyOnly;
         this.lastStatusFilter = statusFilter;
         this.lastSelectedDates = (selectedDates != null) ? new HashSet<>(selectedDates) : null;
 
@@ -377,6 +425,8 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
             boolean matchGeneral = !showGeneralOnly || note.isGeneralToDo();
             boolean matchToday = !showTodayOnly || note.isTodayTask();
             boolean matchToBuy = !showToBuyOnly || note.isToBuyTask();
+            boolean matchWeekly = !showWeeklyOnly || note.isWeeklyTask();
+            boolean matchMonthly = !showMonthlyOnly || note.isMonthlyTask();
 
             boolean matchStatus = true;
             if ("DONE".equalsIgnoreCase(statusFilter)) {
@@ -394,7 +444,9 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
                 matchDate = (created != null && selectedDates.contains(created));
             }
 
-            if (matchTitle && matchSub && matchCat && matchLearning && matchGeneral && matchToday && matchToBuy && matchStatus && matchDate) {
+            if (matchTitle && matchSub && matchCat && matchLearning && matchGeneral
+                    && matchToday && matchToBuy && matchWeekly && matchMonthly
+                    && matchStatus && matchDate) {
                 noteList.add(note);
             }
         }
@@ -414,18 +466,48 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         Note currentItem = noteList.get(position);
         Context context = holder.itemView.getContext();
 
-        // 1. Apply category background color
+        if (uiSizeSnapshot == null) {
+            uiSizeSnapshot = new NotesUiHelper.ItemSizeSnapshot(context, uiSizeVersion);
+        }
+        if (holder.appliedUiVersion != uiSizeSnapshot.version) {
+            NotesUiHelper.applyItemCardSizes(holder, uiSizeSnapshot);
+        }
+
+        // 1. Apply category background color (falls back to configurable Default Note Card BG)
         int bgColor = AppSettings.getNoteCategoryColor(context, currentItem.getNoteCategory());
         holder.itemView.setBackgroundColor(bgColor);
 
-        // 2. Check if background is dark to keep text readable
+        // 2. Check if background is dark to keep dark text readable on dark category backgrounds
         double darkness = 1 - (0.299 * Color.red(bgColor) + 0.587 * Color.green(bgColor) + 0.114 * Color.blue(bgColor)) / 255.0;
         boolean isDarkBg = darkness > 0.5;
+
+        int indexColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_INDEX_TEXT), isDarkBg);
+        int titleColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_TITLE_TEXT), isDarkBg);
+        int subtitleColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_SUBTITLE_TEXT), isDarkBg);
+        int descColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_DESC_TEXT), isDarkBg);
+        int catColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_CAT_TEXT), isDarkBg);
+        int urgColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_URG_TEXT), isDarkBg);
+        int datesColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_DATES_TEXT), isDarkBg);
+        int daysSinceColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_DAYS_SINCE_TEXT), isDarkBg);
+        int doneColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_DONE_TEXT), isDarkBg);
+        int deletedColor = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTE_DELETED_TEXT), isDarkBg);
+        int cbTint = ThemeHelper.ensureContrastOnNoteBg(
+                AppSettings.getAppColorByKey(context, AppColorConfig.KEY_NOTES_CHECKBOX_TINT), isDarkBg);
 
         // Display the database ID from Azure SQL (id column)
         if (holder.tvNoteIndex != null) {
             holder.tvNoteIndex.setText("#" + currentItem.getId());
-            holder.tvNoteIndex.setTextColor(isDarkBg ? Color.parseColor("#90CAF9") : Color.parseColor("#1565C0"));
+            holder.tvNoteIndex.setTextColor(indexColor);
         }
 
         holder.section1.setVisibility(hideSection1 ? View.GONE : View.VISIBLE);
@@ -435,15 +517,15 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
         String titlePrefix = "";
         holder.tv1.setPaintFlags(holder.tv1.getPaintFlags() & (~Paint.STRIKE_THRU_TEXT_FLAG));
-        holder.tv1.setTextColor(isDarkBg ? Color.WHITE : Color.BLACK);
+        holder.tv1.setTextColor(titleColor);
 
         if (currentItem.isDeleted()) {
             titlePrefix = "[DELETED] ";
-            holder.tv1.setTextColor(isDarkBg ? Color.parseColor("#FF8A80") : Color.RED);
+            holder.tv1.setTextColor(deletedColor);
             holder.tv1.setPaintFlags(holder.tv1.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         } else if (currentItem.isDone()) {
             titlePrefix = "[DONE ✓] ";
-            holder.tv1.setTextColor(isDarkBg ? Color.parseColor("#A5D6A7") : Color.parseColor("#2E7D32"));
+            holder.tv1.setTextColor(doneColor);
         }
 
         String title = currentItem.getNoteTitle() != null ? currentItem.getNoteTitle().trim() : "";
@@ -460,7 +542,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         } else {
             holder.tv2.setVisibility(View.VISIBLE);
             holder.tv2.setText(subtitle);
-            holder.tv2.setTextColor(isDarkBg ? Color.parseColor("#E0E0E0") : Color.parseColor("#555555"));
+            holder.tv2.setTextColor(subtitleColor);
         }
 
         String description = currentItem.getNoteDescription() != null ? currentItem.getNoteDescription().trim() : "";
@@ -469,7 +551,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         } else {
             holder.tv3.setVisibility(View.VISIBLE);
             holder.tv3.setText(description);
-            holder.tv3.setTextColor(isDarkBg ? Color.parseColor("#CCCCCC") : Color.parseColor("#888888"));
+            holder.tv3.setTextColor(descColor);
         }
 
         String catDisplay = (currentItem.getNoteCategory() != null && !currentItem.getNoteCategory().isEmpty())
@@ -478,20 +560,24 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
             catDisplay += " / " + currentItem.getNoteSubcategory();
         }
         holder.tvCategory.setText("Category: " + catDisplay);
-        holder.tvCategory.setTextColor(isDarkBg ? Color.parseColor("#A5D6A7") : Color.parseColor("#2E7D32"));
+        holder.tvCategory.setTextColor(catColor);
 
         holder.tvUrgently.setText("Urgently: " + (currentItem.getNoteUrgently() != null ? currentItem.getNoteUrgently() : "-"));
-        holder.tvUrgently.setTextColor(isDarkBg ? Color.parseColor("#FF8A80") : Color.parseColor("#C62828"));
+        holder.tvUrgently.setTextColor(urgColor);
 
-        int cbTextColor = isDarkBg ? Color.WHITE : Color.BLACK;
         holder.cbIsLearning.setChecked(currentItem.isLearning());
         holder.cbIsGeneralToDo.setChecked(currentItem.isGeneralToDo());
         holder.cbIsTodayTask.setChecked(currentItem.isTodayTask());
         holder.cbIsToBuy.setChecked(currentItem.isToBuyTask());
-        holder.cbIsLearning.setTextColor(cbTextColor);
-        holder.cbIsGeneralToDo.setTextColor(cbTextColor);
-        holder.cbIsTodayTask.setTextColor(cbTextColor);
-        holder.cbIsToBuy.setTextColor(cbTextColor);
+        holder.cbIsWeekly.setChecked(currentItem.isWeeklyTask());
+        holder.cbIsMonthly.setChecked(currentItem.isMonthlyTask());
+
+        ThemeHelper.applyCheckBoxColors(holder.cbIsLearning, titleColor, cbTint);
+        ThemeHelper.applyCheckBoxColors(holder.cbIsGeneralToDo, titleColor, cbTint);
+        ThemeHelper.applyCheckBoxColors(holder.cbIsTodayTask, titleColor, cbTint);
+        ThemeHelper.applyCheckBoxColors(holder.cbIsToBuy, titleColor, cbTint);
+        ThemeHelper.applyCheckBoxColors(holder.cbIsWeekly, titleColor, cbTint);
+        ThemeHelper.applyCheckBoxColors(holder.cbIsMonthly, titleColor, cbTint);
 
         String createdDate = formatNoteDate(currentItem.getDateCreated(), "-");
         String deadlineDate = formatNoteDate(currentItem.getDateDeadline(), "None");
@@ -502,10 +588,10 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
             holder.tvDates.setText("Created: " + createdDate + " | Deadline: " + deadlineDate);
         }
 
-        holder.tvDates.setTextColor(isDarkBg ? Color.parseColor("#E0E0E0") : Color.parseColor("#666666"));
+        holder.tvDates.setTextColor(datesColor);
 
         holder.tvDaysSince.setText(currentItem.getDaysSinceCreation() + " days since create");
-        holder.tvDaysSince.setTextColor(isDarkBg ? Color.parseColor("#FF8A80") : Color.parseColor("#D32F2F"));
+        holder.tvDaysSince.setTextColor(daysSinceColor);
 
         if (holder.tvHistoryDate != null) {
             if (isHistoryMode) {
@@ -513,12 +599,12 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
                     holder.tvHistoryDate.setVisibility(View.VISIBLE);
                     String deletedDate = formatNoteDate(currentItem.getDateDeleted(), "Unknown");
                     holder.tvHistoryDate.setText("Deleted: " + deletedDate);
-                    holder.tvHistoryDate.setTextColor(isDarkBg ? Color.parseColor("#FF8A80") : Color.parseColor("#C62828"));
+                    holder.tvHistoryDate.setTextColor(deletedColor);
                 } else if (currentItem.isDone()) {
                     holder.tvHistoryDate.setVisibility(View.VISIBLE);
                     String completedDate = formatNoteDate(currentItem.getDateCompleted(), "Unknown");
                     holder.tvHistoryDate.setText("Completed: " + completedDate);
-                    holder.tvHistoryDate.setTextColor(isDarkBg ? Color.parseColor("#A5D6A7") : Color.parseColor("#2E7D32"));
+                    holder.tvHistoryDate.setTextColor(doneColor);
                 } else {
                     holder.tvHistoryDate.setVisibility(View.GONE);
                 }

@@ -1,7 +1,6 @@
 package com.lukaszjag.diet_tracker_android.gui.notes;
 
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -26,6 +25,7 @@ import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.AzureDataCallba
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatabase;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.MyAdapter;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.Note;
+import com.lukaszjag.diet_tracker_android.tools.notes_tool.NotesUiHelper;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.NoteCategoryData;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.QueryMaker;
@@ -50,7 +50,7 @@ public class Notes extends AppCompatActivity {
     private Spinner filterCategorySpinner;
     private Spinner filterUrgentlySpinner;
     private Spinner sortSpinner;
-    private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy;
+    private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy, filterCbWeekly, filterCbMonthly;
     private Button btnCalendarFilter;
     private Button btnClearDateFilter;
     private TextView tvNotesCount; // Displayed notes count
@@ -79,6 +79,8 @@ public class Notes extends AppCompatActivity {
         filterCbGeneral = findViewById(R.id.filterCbGeneral);
         filterCbToday = findViewById(R.id.filterCbToday);
         filterCbToBuy = findViewById(R.id.filterCbToBuy);
+        filterCbWeekly = findViewById(R.id.filterCbWeekly);
+        filterCbMonthly = findViewById(R.id.filterCbMonthly);
 
         btnCalendarFilter = findViewById(R.id.btnCalendarFilter);
         btnClearDateFilter = findViewById(R.id.btnClearDateFilter);
@@ -97,12 +99,15 @@ public class Notes extends AppCompatActivity {
         setupFilterSpinners();
         setupSortSpinner();
         setupFilterListeners();
+        ThemeHelper.applyNotesScreenTheme(this);
+        NotesUiHelper.applyNotesScreenSizes(this);
         fetchNotesFromAzure();
 
         AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
             if (success) {
-                ThemeHelper.applyButtonTheme(Notes.this);
-                if (adapter != null) adapter.notifyDataSetChanged();
+                ThemeHelper.applyNotesScreenTheme(Notes.this);
+                NotesUiHelper.applyNotesScreenSizes(Notes.this);
+                if (adapter != null) adapter.refreshUiSizes(Notes.this);
             }
         }));
 
@@ -111,9 +116,10 @@ public class Notes extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applyNotesScreenTheme(this);
+        NotesUiHelper.applyNotesScreenSizes(this);
         if (adapter != null) {
-            adapter.notifyDataSetChanged();
+            adapter.refreshUiSizes(this);
         }
     }
 
@@ -128,8 +134,7 @@ public class Notes extends AppCompatActivity {
                 "Urgency: Ascending (Low → High)"
         );
 
-        ArrayAdapter<String> sortAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, sortOptions);
-        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> sortAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, sortOptions);
         sortSpinner.setAdapter(sortAdapter);
 
         sortSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -212,8 +217,7 @@ public class Notes extends AppCompatActivity {
         mainCategoriesFilter.add("All Categories");
         mainCategoriesFilter.addAll(NoteCategoryData.getMainCategories());
 
-        ArrayAdapter<String> mainCatAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, mainCategoriesFilter);
-        mainCatAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> mainCatAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, mainCategoriesFilter);
         filterCategorySpinner.setAdapter(mainCatAdapter);
 
         updateSubcategoryFilterSpinner("All Categories");
@@ -230,8 +234,7 @@ public class Notes extends AppCompatActivity {
             }
         }
 
-        ArrayAdapter<String> subcatAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, subcategoriesFilter);
-        subcatAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> subcatAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, subcategoriesFilter);
         filterUrgentlySpinner.setAdapter(subcatAdapter);
     }
 
@@ -264,10 +267,12 @@ public class Notes extends AppCompatActivity {
                                 cat,
                                 subcat,
                                 row.getValue("is_urgently"),
-                                "true".equals(row.getValue("is_learning")) || "1".equals(row.getValue("is_learning")),
-                                "true".equals(row.getValue("is_general_to_do")) || "1".equals(row.getValue("is_general_to_do")),
-                                "true".equals(row.getValue("is_today_task")) || "1".equals(row.getValue("is_today_task")),
-                                "true".equals(row.getValue("is_to_buy_task")) || "1".equals(row.getValue("is_to_buy_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_learning")) || "1".equals(row.getValue("is_learning")),
+                                "true".equalsIgnoreCase(row.getValue("is_general_to_do")) || "1".equals(row.getValue("is_general_to_do")),
+                                "true".equalsIgnoreCase(row.getValue("is_today_task")) || "1".equals(row.getValue("is_today_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_to_buy_task")) || "1".equals(row.getValue("is_to_buy_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_weekly_task")) || "1".equals(row.getValue("is_weekly_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_monthly_task")) || "1".equals(row.getValue("is_monthly_task")),
                                 isDone,
                                 isDeleted,
                                 null,
@@ -291,6 +296,7 @@ public class Notes extends AppCompatActivity {
     private void showNoteDialog(Note note) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_note, null);
+        NotesUiHelper.applyNoteDialogSizes(this, dialogView);
         builder.setView(dialogView);
 
         final EditText title = dialogView.findViewById(R.id.dialogTitle);
@@ -303,6 +309,8 @@ public class Notes extends AppCompatActivity {
         final CheckBox cbGen = dialogView.findViewById(R.id.dialogCbGeneral);
         final CheckBox cbToday = dialogView.findViewById(R.id.dialogCbToday);
         final CheckBox cbBuy = dialogView.findViewById(R.id.dialogCbToBuy);
+        final CheckBox cbWeekly = dialogView.findViewById(R.id.dialogCbWeekly);
+        final CheckBox cbMonthly = dialogView.findViewById(R.id.dialogCbMonthly);
 
         dialogDeadlineEditTextLocal = dialogView.findViewById(R.id.dialogDeadline);
         pickDateDeadlineButton = dialogView.findViewById(R.id.pickDaedlineButton);
@@ -314,8 +322,7 @@ public class Notes extends AppCompatActivity {
         boolean isEditMode = (note != null);
 
         List<String> mainCategories = NoteCategoryData.getMainCategories();
-        ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, mainCategories);
-        catAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> catAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, mainCategories);
         spinnerCategory.setAdapter(catAdapter);
 
         spinnerCategory.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -330,8 +337,7 @@ public class Notes extends AppCompatActivity {
                     displaySubs.addAll(subcategories);
                 }
 
-                ArrayAdapter<String> subAdapter = new ArrayAdapter<>(Notes.this, android.R.layout.simple_spinner_item, displaySubs);
-                subAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                ArrayAdapter<String> subAdapter = NotesUiHelper.createCompactSpinnerAdapter(Notes.this, displaySubs);
                 spinnerSubcategory.setAdapter(subAdapter);
 
                 if (isEditMode && note.getNoteSubcategory() != null) {
@@ -364,6 +370,8 @@ public class Notes extends AppCompatActivity {
             cbGen.setChecked(note.isGeneralToDo());
             cbToday.setChecked(note.isTodayTask());
             cbBuy.setChecked(note.isToBuyTask());
+            cbWeekly.setChecked(note.isWeeklyTask());
+            cbMonthly.setChecked(note.isMonthlyTask());
         }
 
         // Show Main Category & Subcategory only when "Is Learning Task" is checked
@@ -402,6 +410,8 @@ public class Notes extends AppCompatActivity {
                         cbGen.isChecked(),
                         cbToday.isChecked(),
                         cbBuy.isChecked(),
+                        cbWeekly.isChecked(),
+                        cbMonthly.isChecked(),
                         null
                 );
             } else {
@@ -417,6 +427,8 @@ public class Notes extends AppCompatActivity {
                         cbGen.isChecked(),
                         cbToday.isChecked(),
                         cbBuy.isChecked(),
+                        cbWeekly.isChecked(),
+                        cbMonthly.isChecked(),
                         currentDate,
                         null
                 );
@@ -463,7 +475,7 @@ public class Notes extends AppCompatActivity {
             });
 
             btnDelete.setOnClickListener(v -> {
-                new AlertDialog.Builder(Notes.this)
+                AlertDialog confirmDialog = new AlertDialog.Builder(Notes.this)
                         .setTitle("Delete Note")
                         .setMessage("Move this note to deleted history?")
                         .setPositiveButton("Yes, Delete", (d, w) -> {
@@ -486,12 +498,15 @@ public class Notes extends AppCompatActivity {
                             });
                         })
                         .setNegativeButton("Cancel", null)
-                        .show();
+                        .create();
+                confirmDialog.show();
+                ThemeHelper.styleAlertDialog(confirmDialog);
             });
         }
 
-        // 4. Finally show the dialog
+        // 4. Finally show the dialog and apply custom theme
         dialog.show();
+        ThemeHelper.applyNoteDialogTheme(dialog, dialogView);
 
         addListeners();
     }
@@ -553,6 +568,8 @@ public class Notes extends AppCompatActivity {
         filterCbGeneral.setOnCheckedChangeListener(cbListener);
         filterCbToday.setOnCheckedChangeListener(cbListener);
         filterCbToBuy.setOnCheckedChangeListener(cbListener);
+        filterCbWeekly.setOnCheckedChangeListener(cbListener);
+        filterCbMonthly.setOnCheckedChangeListener(cbListener);
     }
 
     private void applyFilters() {
@@ -575,6 +592,8 @@ public class Notes extends AppCompatActivity {
                 filterCbGeneral.isChecked(),
                 filterCbToday.isChecked(),
                 filterCbToBuy.isChecked(),
+                filterCbWeekly.isChecked(),
+                filterCbMonthly.isChecked(),
                 selectedDates
         );
 

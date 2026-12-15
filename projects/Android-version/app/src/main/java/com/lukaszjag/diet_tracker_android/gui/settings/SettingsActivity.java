@@ -18,12 +18,20 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
+        Button btnAllColorsSettings = findViewById(R.id.btnAllColorsSettings);
         Button btnNotesSettings = findViewById(R.id.btnNotesSettings);
+        Button btnNotesUiSettings = findViewById(R.id.btnNotesUiSettings);
         Button btnOpenAppSettings = findViewById(R.id.btnOpenAppSettings);
         Button btnOpenWidgetSettings = findViewById(R.id.btnOpenWidgetSettings);
 
+        btnAllColorsSettings.setOnClickListener(v ->
+                startActivity(new Intent(SettingsActivity.this, AllColorsSettingsActivity.class)));
+
         btnNotesSettings.setOnClickListener(v ->
                 startActivity(new Intent(SettingsActivity.this, NotesSettingsActivity.class)));
+
+        btnNotesUiSettings.setOnClickListener(v ->
+                startActivity(new Intent(SettingsActivity.this, NotesUiSettingsActivity.class)));
 
         btnOpenAppSettings.setOnClickListener(v ->
                 startActivity(new Intent(SettingsActivity.this, AppSettingsActivity.class)));
@@ -35,6 +43,6 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applySettingsScreenTheme(this);
     }
 }

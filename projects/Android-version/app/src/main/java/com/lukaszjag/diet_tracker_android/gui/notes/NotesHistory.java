@@ -20,6 +20,7 @@ import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.AzureDataCallba
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatabase;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.MyAdapter;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.Note;
+import com.lukaszjag.diet_tracker_android.tools.notes_tool.NotesUiHelper;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.NoteCategoryData;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.QueryMaker;
@@ -38,7 +39,7 @@ public class NotesHistory extends AppCompatActivity {
     private Spinner filterSubcategorySpinner;
     private Spinner filterStatusSpinner;
     private Spinner sortSpinner;
-    private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy;
+    private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy, filterCbWeekly, filterCbMonthly;
     private RecyclerView recyclerView;
     private MyAdapter adapter;
 
@@ -57,6 +58,8 @@ public class NotesHistory extends AppCompatActivity {
         filterCbGeneral = findViewById(R.id.historyFilterCbGeneral);
         filterCbToday = findViewById(R.id.historyFilterCbToday);
         filterCbToBuy = findViewById(R.id.historyFilterCbToBuy);
+        filterCbWeekly = findViewById(R.id.historyFilterCbWeekly);
+        filterCbMonthly = findViewById(R.id.historyFilterCbMonthly);
 
         recyclerView = findViewById(R.id.recyclerViewHistory);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -69,12 +72,15 @@ public class NotesHistory extends AppCompatActivity {
         setupFilterSpinners();
         setupSortSpinner();
         setupFilterListeners();
+        ThemeHelper.applyNotesHistoryTheme(this);
+        NotesUiHelper.applyNotesHistoryScreenSizes(this);
         fetchHistoryFromAzure();
 
         AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
             if (success) {
-                ThemeHelper.applyButtonTheme(NotesHistory.this);
-                if (adapter != null) adapter.notifyDataSetChanged();
+                ThemeHelper.applyNotesHistoryTheme(NotesHistory.this);
+                NotesUiHelper.applyNotesHistoryScreenSizes(NotesHistory.this);
+                if (adapter != null) adapter.refreshUiSizes(NotesHistory.this);
             }
         }));
     }
@@ -82,9 +88,10 @@ public class NotesHistory extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applyNotesHistoryTheme(this);
+        NotesUiHelper.applyNotesHistoryScreenSizes(this);
         if (adapter != null) {
-            adapter.notifyDataSetChanged();
+            adapter.refreshUiSizes(this);
         }
     }
 
@@ -93,16 +100,14 @@ public class NotesHistory extends AppCompatActivity {
         mainCategoriesFilter.add("All Categories");
         mainCategoriesFilter.addAll(NoteCategoryData.getMainCategories());
 
-        ArrayAdapter<String> mainCatAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, mainCategoriesFilter);
-        mainCatAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> mainCatAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, mainCategoriesFilter);
         filterCategorySpinner.setAdapter(mainCatAdapter);
 
         updateSubcategoryFilterSpinner("All Categories");
 
         // Status Filter: All, Done, Deleted
         List<String> statusList = Arrays.asList("All History", "Done Tasks", "Deleted Tasks");
-        ArrayAdapter<String> statusAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, statusList);
-        statusAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> statusAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, statusList);
         filterStatusSpinner.setAdapter(statusAdapter);
     }
 
@@ -117,8 +122,7 @@ public class NotesHistory extends AppCompatActivity {
                 "Urgency: Ascending (Low → High)"
         );
 
-        ArrayAdapter<String> sortAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, sortOptions);
-        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> sortAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, sortOptions);
         sortSpinner.setAdapter(sortAdapter);
 
         sortSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -168,8 +172,7 @@ public class NotesHistory extends AppCompatActivity {
             }
         }
 
-        ArrayAdapter<String> subcatAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, subcategoriesFilter);
-        subcatAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        ArrayAdapter<String> subcatAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, subcategoriesFilter);
         filterSubcategorySpinner.setAdapter(subcatAdapter);
     }
 
@@ -202,10 +205,12 @@ public class NotesHistory extends AppCompatActivity {
                                 cat,
                                 subcat,
                                 row.getValue("is_urgently"),
-                                "true".equals(row.getValue("is_learning")) || "1".equals(row.getValue("is_learning")),
-                                "true".equals(row.getValue("is_general_to_do")) || "1".equals(row.getValue("is_general_to_do")),
-                                "true".equals(row.getValue("is_today_task")) || "1".equals(row.getValue("is_today_task")),
-                                "true".equals(row.getValue("is_to_buy_task")) || "1".equals(row.getValue("is_to_buy_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_learning")) || "1".equals(row.getValue("is_learning")),
+                                "true".equalsIgnoreCase(row.getValue("is_general_to_do")) || "1".equals(row.getValue("is_general_to_do")),
+                                "true".equalsIgnoreCase(row.getValue("is_today_task")) || "1".equals(row.getValue("is_today_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_to_buy_task")) || "1".equals(row.getValue("is_to_buy_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_weekly_task")) || "1".equals(row.getValue("is_weekly_task")),
+                                "true".equalsIgnoreCase(row.getValue("is_monthly_task")) || "1".equals(row.getValue("is_monthly_task")),
                                 isDone,
                                 isDeleted,
                                 null,
@@ -238,12 +243,12 @@ public class NotesHistory extends AppCompatActivity {
             statusInfo = "Status: DONE\nCompleted Date: " + completedDate;
         }
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(note.getNoteTitle())
                 .setMessage(statusInfo + "\n\nSubtitle: " + note.getNoteSubtitle() +
                         "\nDescription: " + note.getNoteDescription() +
                         "\nCategory: " + note.getNoteCategory() + " / " + note.getNoteSubcategory())
-                .setPositiveButton("Restore to Active", (dialog, which) -> {
+                .setPositiveButton("Restore to Active", (d, which) -> {
                     String restoreQuery = QueryMaker.restoreNoteQuery(note.getId());
                     GetFromSQLDatabase.runAzureQueryAIChat(restoreQuery, new AzureDataCallback() {
                         @Override
@@ -260,11 +265,11 @@ public class NotesHistory extends AppCompatActivity {
                         }
                     });
                 })
-                .setNeutralButton("Delete Permanently", (dialog, which) -> {
-                    new AlertDialog.Builder(NotesHistory.this)
+                .setNeutralButton("Delete Permanently", (d, which) -> {
+                    AlertDialog confirmDialog = new AlertDialog.Builder(NotesHistory.this)
                             .setTitle("Permanent Delete")
                             .setMessage("Are you sure? This cannot be undone.")
-                            .setPositiveButton("Yes, Delete", (d, w) -> {
+                            .setPositiveButton("Yes, Delete", (d2, w) -> {
                                 String permanentDeleteQuery = QueryMaker.deleteNotePermanentlyQuery(note.getId());
                                 GetFromSQLDatabase.runAzureQueryAIChat(permanentDeleteQuery, new AzureDataCallback() {
                                     @Override
@@ -282,10 +287,14 @@ public class NotesHistory extends AppCompatActivity {
                                 });
                             })
                             .setNegativeButton("Cancel", null)
-                            .show();
+                            .create();
+                    confirmDialog.show();
+                    ThemeHelper.styleAlertDialog(confirmDialog);
                 })
                 .setNegativeButton("Close", null)
-                .show();
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
     }
 
     private void setupVisibilityListeners() {
@@ -355,6 +364,8 @@ public class NotesHistory extends AppCompatActivity {
         filterCbGeneral.setOnCheckedChangeListener(cbListener);
         filterCbToday.setOnCheckedChangeListener(cbListener);
         filterCbToBuy.setOnCheckedChangeListener(cbListener);
+        filterCbWeekly.setOnCheckedChangeListener(cbListener);
+        filterCbMonthly.setOnCheckedChangeListener(cbListener);
     }
 
     private void applyFilters() {
@@ -386,6 +397,8 @@ public class NotesHistory extends AppCompatActivity {
                 filterCbGeneral.isChecked(),
                 filterCbToday.isChecked(),
                 filterCbToBuy.isChecked(),
+                filterCbWeekly.isChecked(),
+                filterCbMonthly.isChecked(),
                 selectedStatus
         );
     }

@@ -1,5 +1,6 @@
 package com.lukaszjag.diet_tracker_android.tools.products_tools;
 
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -9,6 +10,8 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,6 +77,32 @@ public class MyAdapterProduct extends RecyclerView.Adapter<MyAdapterProduct.MyVi
     @Override
     public void onBindViewHolder(@NonNull MyViewHolder holder, int position) {
         Product currentItem = productList.get(position);
+        Context ctx = holder.itemView.getContext();
+
+        holder.itemView.setBackgroundColor(AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_DIET_CARD_BG));
+        holder.tv1.setTextColor(AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_PRIMARY_TEXT));
+        int secondaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_SECONDARY_TEXT);
+        holder.tv2.setTextColor(secondaryText);
+        if (holder.mealNameTv != null) {
+            holder.mealNameTv.setTextColor(secondaryText);
+        }
+        if (holder.tv2.getParent() instanceof ViewGroup) {
+            ViewGroup row = (ViewGroup) holder.tv2.getParent();
+            if (row.getChildCount() > 1 && row.getChildAt(1) instanceof TextView) {
+                ((TextView) row.getChildAt(1)).setTextColor(secondaryText);
+            }
+        }
+
+        holder.tv3.setTextColor(AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_MACRO_KCAL));
+        if (holder.proteinTv != null) {
+            holder.proteinTv.setTextColor(AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_MACRO_PROTEIN));
+        }
+        if (holder.fatTv != null) {
+            holder.fatTv.setTextColor(AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_MACRO_FAT));
+        }
+        if (holder.carbsTv != null) {
+            holder.carbsTv.setTextColor(AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_MACRO_CARBS));
+        }
 
         holder.tv1.setText(currentItem.getProductName());
 

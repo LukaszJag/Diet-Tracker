@@ -1,6 +1,5 @@
 package com.lukaszjag.diet_tracker_android.gui.diet;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
@@ -16,6 +15,7 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.datepicker.MaterialDatePicker;
@@ -25,6 +25,7 @@ import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatab
 import com.lukaszjag.diet_tracker_android.tools.date_tools.MyDate;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.QueryMaker;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.RowInTable;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 import com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider;
 
 import java.text.SimpleDateFormat;
@@ -138,10 +139,17 @@ public class GetProductData extends AppCompatActivity {
         setupAllElements();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applyGetProductDataTheme(this);
+    }
+
     private void setupAllElements() {
         initUIComponents();
         setupComponents();
         addListeners();
+        ThemeHelper.applyGetProductDataTheme(this);
     }
 
     private void setupComponents() {
@@ -278,11 +286,13 @@ public class GetProductData extends AppCompatActivity {
             return;
         }
 
-        new AlertDialog.Builder(GetProductData.this)
+        AlertDialog dialog = new AlertDialog.Builder(GetProductData.this)
                 .setTitle(products.get(counter).getValue("product_name"))
                 .setMessage(productComment != null ? productComment : "No comment")
-                .setPositiveButton("OK", (dialog, which) -> dialog.dismiss())
-                .show();
+                .setPositiveButton("OK", (d, which) -> d.dismiss())
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
     }
 
     private void gatherInformationFromUIPrintValues() {

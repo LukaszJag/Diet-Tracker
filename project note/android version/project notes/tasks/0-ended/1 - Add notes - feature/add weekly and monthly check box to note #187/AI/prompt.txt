@@ -1,0 +1,6 @@
+I want to add to my filter to my notes beside learning general today to buy:
+weekly
+monthly
+
+it should be handle by java code and my azure SQL database
+

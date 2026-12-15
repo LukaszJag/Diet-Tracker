@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="16dp">
+    android:padding="@dimen/notes_dialog_padding">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -10,59 +10,71 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/dialogHeaderTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="@dimen/notes_dialog_title_margin_bottom"
             android:text="Create note details"
-            android:textSize="18sp"
+            android:textSize="@dimen/notes_dialog_title_text_size"
             android:textStyle="bold" />
 
         <EditText
             android:id="@+id/dialogTitle"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="@dimen/notes_dialog_input_height"
             android:hint="Title"
-            android:inputType="textCapSentences" />
+            android:inputType="textCapSentences"
+            android:paddingTop="@dimen/notes_dialog_input_padding_v"
+            android:paddingBottom="@dimen/notes_dialog_input_padding_v"
+            android:textSize="@dimen/notes_dialog_input_text_size" />
 
         <EditText
             android:id="@+id/dialogSubtitle"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="@dimen/notes_dialog_input_height"
             android:hint="Subtitle"
-            android:inputType="textCapSentences" />
+            android:inputType="textCapSentences"
+            android:paddingTop="@dimen/notes_dialog_input_padding_v"
+            android:paddingBottom="@dimen/notes_dialog_input_padding_v"
+            android:textSize="@dimen/notes_dialog_input_text_size" />
 
         <EditText
             android:id="@+id/dialogDescription"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:hint="Description"
             android:inputType="textMultiLine"
-            android:minLines="2" />
+            android:minHeight="@dimen/notes_dialog_input_height"
+            android:minLines="2"
+            android:paddingTop="@dimen/notes_dialog_input_padding_v"
+            android:paddingBottom="@dimen/notes_dialog_input_padding_v"
+            android:textSize="@dimen/notes_dialog_input_text_size" />
 
-        <GridLayout xmlns:android="http://schemas.android.com/apk/res/android"
+        <GridLayout
             android:id="@+id/gridview"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:columnCount="2"
             android:rowCount="2"
             android:visibility="gone">
+
             <!-- Row 0, Column 0 -->
             <TextView
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_category_row_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill"
                 android:gravity="center_vertical"
                 android:text="Main Category:"
                 android:textColor="#555555"
-                android:textSize="14sp" />
+                android:textSize="@dimen/notes_dialog_category_label_text_size" />
 
             <!-- Row 0, Column 1 -->
             <Spinner
                 android:id="@+id/dialogSpinnerCategory"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_category_row_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill" />
@@ -70,112 +82,212 @@
             <!-- Row 1, Column 0 -->
             <TextView
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_category_row_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill"
                 android:gravity="center_vertical"
                 android:text="Subcategory:"
                 android:textColor="#555555"
-                android:textSize="14sp" />
+                android:textSize="@dimen/notes_dialog_category_label_text_size" />
 
             <!-- Row 1, Column 1 -->
             <Spinner
                 android:id="@+id/dialogSpinnerSubcategory"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
+                android:layout_height="@dimen/notes_dialog_category_row_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill" />
 
         </GridLayout>
 
-        <GridLayout xmlns:android="http://schemas.android.com/apk/res/android"
+        <GridLayout
             android:id="@+id/gridview2"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:columnCount="2"
-            android:rowCount="2">
+            android:rowCount="3">
 
             <CheckBox
                 android:id="@+id/dialogCbLearning"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_checkbox_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill"
-                android:text="Is Learning Task" />
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_dialog_checkbox_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_dialog_checkbox_scale"
+                android:scaleY="@dimen/notes_dialog_checkbox_scale"
+                android:text="Is Learning Task"
+                android:textSize="@dimen/notes_dialog_checkbox_text_size"
+                android:transformPivotX="0dp" />
 
             <CheckBox
                 android:id="@+id/dialogCbGeneral"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_checkbox_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill"
-                android:text="Is General To-Do" />
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_dialog_checkbox_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_dialog_checkbox_scale"
+                android:scaleY="@dimen/notes_dialog_checkbox_scale"
+                android:text="Is General To-Do"
+                android:textSize="@dimen/notes_dialog_checkbox_text_size"
+                android:transformPivotX="0dp" />
 
             <CheckBox
                 android:id="@+id/dialogCbToday"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_checkbox_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill"
-                android:text="Is Today Task" />
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_dialog_checkbox_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_dialog_checkbox_scale"
+                android:scaleY="@dimen/notes_dialog_checkbox_scale"
+                android:text="Is Today Task"
+                android:textSize="@dimen/notes_dialog_checkbox_text_size"
+                android:transformPivotX="0dp" />
 
             <CheckBox
                 android:id="@+id/dialogCbToBuy"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/notes_dialog_checkbox_height"
                 android:layout_rowWeight="1"
                 android:layout_columnWeight="1"
                 android:layout_gravity="fill"
-                android:text="Is To Buy Task" />
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_dialog_checkbox_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_dialog_checkbox_scale"
+                android:scaleY="@dimen/notes_dialog_checkbox_scale"
+                android:text="Is To Buy Task"
+                android:textSize="@dimen/notes_dialog_checkbox_text_size"
+                android:transformPivotX="0dp" />
+
+            <CheckBox
+                android:id="@+id/dialogCbWeekly"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/notes_dialog_checkbox_height"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_gravity="fill"
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_dialog_checkbox_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_dialog_checkbox_scale"
+                android:scaleY="@dimen/notes_dialog_checkbox_scale"
+                android:text="Is Weekly Task"
+                android:textSize="@dimen/notes_dialog_checkbox_text_size"
+                android:transformPivotX="0dp" />
+
+            <CheckBox
+                android:id="@+id/dialogCbMonthly"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/notes_dialog_checkbox_height"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_gravity="fill"
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_dialog_checkbox_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_dialog_checkbox_scale"
+                android:scaleY="@dimen/notes_dialog_checkbox_scale"
+                android:text="Is Monthly Task"
+                android:textSize="@dimen/notes_dialog_checkbox_text_size"
+                android:transformPivotX="0dp" />
         </GridLayout>
 
         <EditText
             android:id="@+id/dialogDeadline"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="@dimen/notes_dialog_deadline_margin_top"
             android:clickable="true"
             android:focusable="false"
-            android:hint="Deadline Date (Tap to select)" />
+            android:hint="Deadline Date (Tap to select)"
+            android:minHeight="@dimen/notes_dialog_input_height"
+            android:paddingTop="@dimen/notes_dialog_input_padding_v"
+            android:paddingBottom="@dimen/notes_dialog_input_padding_v"
+            android:textSize="@dimen/notes_dialog_input_text_size" />
 
         <Button
             android:id="@+id/pickDaedlineButton"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Add deadline" />
+            android:layout_height="@dimen/notes_dialog_button_height"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="@dimen/notes_dialog_button_height"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:text="Add deadline"
+            android:textSize="@dimen/notes_dialog_button_text_size" />
 
         <LinearLayout
             android:id="@+id/dialogActionButtonsLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="@dimen/notes_dialog_action_row_margin_top"
             android:orientation="horizontal"
             android:visibility="gone">
 
             <Button
                 android:id="@+id/dialogBtnMarkAsDone"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
+                android:layout_height="@dimen/notes_dialog_button_height"
+                android:layout_marginEnd="@dimen/notes_dialog_action_button_gap"
                 android:layout_weight="1"
                 android:backgroundTint="#2E7D32"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="@dimen/notes_dialog_button_height"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
                 android:text="Done ✓"
-                android:textColor="#FFFFFF" />
+                android:textColor="#FFFFFF"
+                android:textSize="@dimen/notes_dialog_button_text_size" />
 
             <Button
                 android:id="@+id/dialogBtnDelete"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_height="@dimen/notes_dialog_button_height"
+                android:layout_marginStart="@dimen/notes_dialog_action_button_gap"
                 android:layout_weight="1"
                 android:backgroundTint="#C62828"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="@dimen/notes_dialog_button_height"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
                 android:text="Delete 🗑"
-                android:textColor="#FFFFFF" />
+                android:textColor="#FFFFFF"
+                android:textSize="@dimen/notes_dialog_button_text_size" />
         </LinearLayout>
 
     </LinearLayout>

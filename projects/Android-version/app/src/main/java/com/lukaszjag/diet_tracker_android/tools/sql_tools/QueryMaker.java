@@ -1,5 +1,6 @@
 package com.lukaszjag.diet_tracker_android.tools.sql_tools;
 
+import java.util.Collection;
 import java.util.Map;
 
 public class QueryMaker {
@@ -65,6 +66,16 @@ public class QueryMaker {
                                          String category, String subcategory,
                                          boolean isUrgently, boolean isLearning, boolean isGeneral,
                                          boolean isToday, boolean isToBuy, String created, String deadline) {
+        return insertNoteQuery(title, subtitle, description, category, subcategory,
+                isUrgently, isLearning, isGeneral, isToday, isToBuy, false, false, created, deadline);
+    }
+
+    public static String insertNoteQuery(String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         boolean isUrgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy,
+                                         boolean isWeekly, boolean isMonthly,
+                                         String created, String deadline) {
 
         String safeTitle = title != null ? title.replace("'", "''") : "";
         String safeSub = subtitle != null ? subtitle.replace("'", "''") : "";
@@ -76,7 +87,8 @@ public class QueryMaker {
 
         return "INSERT INTO [diet_tracker_schema].[notes] " +
                 "([title], [subtitle], [description], [category], [subcategory], [is_urgently], [is_learning], " +
-                "[is_general_to_do], [is_today_task], [is_to_buy_task], [is_done], [is_deleted], [date_created], [date_deadline]) " +
+                "[is_general_to_do], [is_today_task], [is_to_buy_task], [is_weekly_task], [is_monthly_task], " +
+                "[is_done], [is_deleted], [date_created], [date_deadline]) " +
                 "VALUES (" +
                 "N'" + safeTitle + "', " +
                 "N'" + safeSub + "', " +
@@ -88,6 +100,8 @@ public class QueryMaker {
                 (isGeneral ? 1 : 0) + ", " +
                 (isToday ? 1 : 0) + ", " +
                 (isToBuy ? 1 : 0) + ", " +
+                (isWeekly ? 1 : 0) + ", " +
+                (isMonthly ? 1 : 0) + ", " +
                 "0, 0, " +
                 "'" + created + "', " +
                 (deadline == null || deadline.isEmpty() ? "NULL" : "'" + deadline + "'") +
@@ -158,10 +172,21 @@ public class QueryMaker {
                 ");\n" +
                 "SELECT 1 AS success;";
     }
+
     public static String updateNoteQuery(long id, String title, String subtitle, String description,
                                          String category, String subcategory,
                                          boolean isUrgently, boolean isLearning, boolean isGeneral,
                                          boolean isToday, boolean isToBuy, String deadline) {
+        return updateNoteQuery(id, title, subtitle, description, category, subcategory,
+                isUrgently, isLearning, isGeneral, isToday, isToBuy, false, false, deadline);
+    }
+
+    public static String updateNoteQuery(long id, String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         boolean isUrgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy,
+                                         boolean isWeekly, boolean isMonthly,
+                                         String deadline) {
 
         String safeTitle = title != null ? title.replace("'", "''") : "";
         String safeSub = subtitle != null ? subtitle.replace("'", "''") : "";
@@ -183,6 +208,8 @@ public class QueryMaker {
                 "[is_general_to_do] = " + (isGeneral ? 1 : 0) + ", " +
                 "[is_today_task] = " + (isToday ? 1 : 0) + ", " +
                 "[is_to_buy_task] = " + (isToBuy ? 1 : 0) + ", " +
+                "[is_weekly_task] = " + (isWeekly ? 1 : 0) + ", " +
+                "[is_monthly_task] = " + (isMonthly ? 1 : 0) + ", " +
                 "[date_deadline] = " + (deadline == null || deadline.isEmpty() ? "NULL" : "'" + deadline + "'") + " " +
                 "WHERE [id] = " + id + "; SELECT 1 AS success;";
     }
@@ -232,6 +259,25 @@ public class QueryMaker {
     public static String deleteAppSettingsByPrefixQuery(String prefix) {
         String safePrefix = prefix != null ? prefix.replace("'", "''") : "";
         return "SET NOCOUNT ON; DELETE FROM [diet_tracker_schema].[app_settings] WHERE CHARINDEX(N'" + safePrefix + "', [setting_key]) = 1; SELECT 1 AS success;";
+    }
+
+    public static String deleteAppSettingsByKeysQuery(Collection<String> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return "SELECT 1 AS success;";
+        }
+        StringBuilder sb = new StringBuilder("SET NOCOUNT ON; DELETE FROM [diet_tracker_schema].[app_settings] WHERE [setting_key] IN (");
+        boolean first = true;
+        for (String key : keys) {
+            if (key == null) continue;
+            if (!first) sb.append(", ");
+            sb.append("N'").append(key.replace("'", "''")).append("'");
+            first = false;
+        }
+        if (first) {
+            return "SELECT 1 AS success;";
+        }
+        sb.append("); SELECT 1 AS success;");
+        return sb.toString();
     }
 
     private static String buildCalendarRowWhereClause(

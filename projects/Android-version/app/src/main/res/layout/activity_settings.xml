@@ -16,10 +16,26 @@
         android:layout_marginBottom="20dp" />
 
     <Button
+        android:id="@+id/btnAllColorsSettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="All App Colors"
+        android:textSize="15sp"
+        android:layout_marginBottom="12dp" />
+
+    <Button
         android:id="@+id/btnNotesSettings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Notes settings"
+        android:textSize="15sp"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnNotesUiSettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Notes UI &amp; CheckBox Sizes"
         android:textSize="15sp"
         android:layout_marginBottom="12dp" />
 

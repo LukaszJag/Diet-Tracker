@@ -3,14 +3,67 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 
+    <color name="get_product_data_main_background">#FFFFFF</color>
+    <color name="get_product_data_table_border">#3E6A7A</color>
 
-    <color name="get_product_data_main_background">#ffffff</color>
-    <color name="get_product_data_table_border">#3e6a7a</color>
-
-    <color name="day_statistic_main_background">#ed931c</color>
-    <color name="day_statistic_table_background">#70b893</color>
+    <color name="day_statistic_main_background">#ED931C</color>
+    <color name="day_statistic_table_background">#70B893</color>
 
     <color name="activity_main_background">#525654</color>
 
+    <!-- =================================================================== -->
+    <!-- APP DEFAULT THEME COLORS (Adjustable in Settings -> All App Colors) -->
+    <!-- =================================================================== -->
 
+    <!-- Global Theme -->
+    <color name="app_button_bg">#4253A6</color>
+    <color name="app_screen_bg">#F5F5F5</color>
+    <color name="app_card_bg">#FFFFFF</color>
+    <color name="app_header_bg">#4253A6</color>
+    <color name="app_header_text">#FFFFFF</color>
+    <color name="app_primary_text">#222222</color>
+    <color name="app_secondary_text">#555555</color>
+    <color name="app_accent">#1565C0</color>
+    <color name="app_divider">#E0E0E0</color>
+    <color name="app_btn_done">#2E7D32</color>
+    <color name="app_btn_delete">#C62828</color>
+
+    <!-- Notes & Filter Bar -->
+    <color name="notes_filter_bg">#F5F5F5</color>
+    <color name="notes_count_text">#1565C0</color>
+    <color name="notes_checkbox_tint">#4253A6</color>
+    <color name="notes_default_card_bg">#EEEEEE</color>
+    <color name="notes_index_text">#1565C0</color>
+    <color name="notes_title_text">#000000</color>
+    <color name="notes_subtitle_text">#555555</color>
+    <color name="notes_desc_text">#888888</color>
+    <color name="notes_category_text">#2E7D32</color>
+    <color name="notes_urgency_text">#C62828</color>
+    <color name="notes_dates_text">#666666</color>
+    <color name="notes_days_since_text">#D32F2F</color>
+    <color name="notes_done_text">#2E7D32</color>
+    <color name="notes_deleted_text">#C62828</color>
+
+    <!-- Notes Calendar -->
+    <color name="calendar_heatmap">#4CAF50</color>
+    <color name="calendar_bg">#FFFFFF</color>
+    <color name="calendar_empty_day_bg">#FFFFFF</color>
+    <color name="calendar_day_text">#222222</color>
+    <color name="calendar_sunday_text">#8B0000</color>
+    <color name="calendar_selected_border">#1565C0</color>
+    <color name="calendar_cell_border">#E0E0E0</color>
+
+    <!-- Diet & Macros -->
+    <color name="diet_summary_bg">#EEEEEE</color>
+    <color name="diet_card_bg">#EEEEEE</color>
+    <color name="diet_macro_box_border">#000000</color>
+    <color name="diet_macro_kcal">#266278</color>
+    <color name="diet_macro_protein">#8B0000</color>
+    <color name="diet_macro_fat">#FF8C00</color>
+    <color name="diet_macro_carbs">#2E8B57</color>
+
+    <!-- Home Widget -->
+    <color name="widget_bg_default">#FFFFFF</color>
+    <color name="widget_item_title">#222222</color>
+    <color name="widget_item_details">#666666</color>
 </resources>

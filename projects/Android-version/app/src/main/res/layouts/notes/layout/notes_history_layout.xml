@@ -6,17 +6,18 @@
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbarHistory"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/notes_toolbar_height"
         android:background="?attr/colorPrimary"
-        android:minHeight="?attr/actionBarSize"
+        android:minHeight="@dimen/notes_toolbar_height"
         android:theme="?attr/actionBarTheme">
 
         <TextView
+            android:id="@+id/tvHistoryToolbarTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Notes History (Done &amp; Deleted)"
             android:textColor="#FFFFFF"
-            android:textSize="18sp"
+            android:textSize="@dimen/notes_toolbar_title_text_size"
             android:textStyle="bold" />
 
     </androidx.appcompat.widget.Toolbar>
@@ -26,21 +27,24 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_below="@id/toolbarHistory"
+        android:background="#F5F5F5"
         android:orientation="vertical"
-        android:padding="8dp"
-        android:background="#F5F5F5">
+        android:padding="@dimen/notes_filter_container_padding">
 
         <TextView
+            android:id="@+id/tvHistoryFilterByLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Filter list by:"
-            android:textStyle="bold"
-            android:textSize="12sp"
-            android:textColor="#555555"/>
+            android:textColor="#555555"
+            android:textSize="@dimen/notes_filter_label_text_size"
+            android:textStyle="bold" />
 
         <LinearLayout
+            android:id="@+id/historyFilterRowSearch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/notes_filter_row_margin_top"
             android:orientation="horizontal"
             android:weightSum="4">
 
@@ -50,9 +54,12 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:hint="Title"
-                android:textSize="12sp"
+                android:inputType="text"
                 android:maxLines="1"
-                android:inputType="text" />
+                android:minHeight="@dimen/notes_filter_input_min_height"
+                android:paddingTop="@dimen/notes_filter_input_padding_v"
+                android:paddingBottom="@dimen/notes_filter_input_padding_v"
+                android:textSize="@dimen/notes_filter_input_text_size" />
 
             <EditText
                 android:id="@+id/historyFilterSubtitle"
@@ -60,151 +67,287 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:hint="Subtitle"
-                android:textSize="12sp"
+                android:inputType="text"
                 android:maxLines="1"
-                android:inputType="text" />
+                android:minHeight="@dimen/notes_filter_input_min_height"
+                android:paddingTop="@dimen/notes_filter_input_padding_v"
+                android:paddingBottom="@dimen/notes_filter_input_padding_v"
+                android:textSize="@dimen/notes_filter_input_text_size" />
 
             <Spinner
                 android:id="@+id/historyFilterCategorySpinner"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
                 style="?android:attr/spinnerStyle"
-                android:layout_gravity="center_vertical" />
+                android:layout_width="0dp"
+                android:layout_height="@dimen/notes_filter_spinner_height"
+                android:layout_gravity="center_vertical"
+                android:layout_weight="1"
+                android:minHeight="@dimen/notes_filter_spinner_height" />
 
             <Spinner
                 android:id="@+id/historyFilterSubcategorySpinner"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="@dimen/notes_filter_spinner_height"
+                android:layout_gravity="center_vertical"
                 android:layout_weight="1"
-                android:layout_gravity="center_vertical" />
+                android:minHeight="@dimen/notes_filter_spinner_height" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/historyFilterRowCheckboxes"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="4dp">
+            android:layout_marginTop="@dimen/notes_filter_row_margin_top"
+            android:orientation="vertical">
 
-            <CheckBox
-                android:id="@+id/historyFilterCbLearning"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Learning"
-                android:textSize="12sp" />
+                android:orientation="horizontal"
+                android:weightSum="3">
 
-            <CheckBox
-                android:id="@+id/historyFilterCbGeneral"
-                android:layout_width="wrap_content"
+                <CheckBox
+                    android:id="@+id/historyFilterCbLearning"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="@dimen/notes_checkbox_min_width"
+                    android:minHeight="@dimen/notes_filter_checkbox_min_height"
+                    android:paddingStart="@dimen/notes_checkbox_padding_start"
+                    android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                    android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                    android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                    android:scaleX="@dimen/notes_filter_checkbox_scale"
+                    android:scaleY="@dimen/notes_filter_checkbox_scale"
+                    android:text="Learning"
+                    android:textSize="@dimen/notes_filter_checkbox_text_size"
+                    android:transformPivotX="0dp" />
+
+                <CheckBox
+                    android:id="@+id/historyFilterCbGeneral"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="@dimen/notes_checkbox_min_width"
+                    android:minHeight="@dimen/notes_filter_checkbox_min_height"
+                    android:paddingStart="@dimen/notes_checkbox_padding_start"
+                    android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                    android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                    android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                    android:scaleX="@dimen/notes_filter_checkbox_scale"
+                    android:scaleY="@dimen/notes_filter_checkbox_scale"
+                    android:text="General"
+                    android:textSize="@dimen/notes_filter_checkbox_text_size"
+                    android:transformPivotX="0dp" />
+
+                <CheckBox
+                    android:id="@+id/historyFilterCbToday"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="@dimen/notes_checkbox_min_width"
+                    android:minHeight="@dimen/notes_filter_checkbox_min_height"
+                    android:paddingStart="@dimen/notes_checkbox_padding_start"
+                    android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                    android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                    android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                    android:scaleX="@dimen/notes_filter_checkbox_scale"
+                    android:scaleY="@dimen/notes_filter_checkbox_scale"
+                    android:text="Today"
+                    android:textSize="@dimen/notes_filter_checkbox_text_size"
+                    android:transformPivotX="0dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="General"
-                android:textSize="12sp" />
+                android:orientation="horizontal"
+                android:weightSum="3">
 
-            <CheckBox
-                android:id="@+id/historyFilterCbToday"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Today"
-                android:textSize="12sp" />
+                <CheckBox
+                    android:id="@+id/historyFilterCbToBuy"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="@dimen/notes_checkbox_min_width"
+                    android:minHeight="@dimen/notes_filter_checkbox_min_height"
+                    android:paddingStart="@dimen/notes_checkbox_padding_start"
+                    android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                    android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                    android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                    android:scaleX="@dimen/notes_filter_checkbox_scale"
+                    android:scaleY="@dimen/notes_filter_checkbox_scale"
+                    android:text="To Buy"
+                    android:textSize="@dimen/notes_filter_checkbox_text_size"
+                    android:transformPivotX="0dp" />
 
-            <CheckBox
-                android:id="@+id/historyFilterCbToBuy"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="To Buy"
-                android:textSize="12sp" />
+                <CheckBox
+                    android:id="@+id/historyFilterCbWeekly"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="@dimen/notes_checkbox_min_width"
+                    android:minHeight="@dimen/notes_filter_checkbox_min_height"
+                    android:paddingStart="@dimen/notes_checkbox_padding_start"
+                    android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                    android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                    android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                    android:scaleX="@dimen/notes_filter_checkbox_scale"
+                    android:scaleY="@dimen/notes_filter_checkbox_scale"
+                    android:text="Weekly"
+                    android:textSize="@dimen/notes_filter_checkbox_text_size"
+                    android:transformPivotX="0dp" />
 
+                <CheckBox
+                    android:id="@+id/historyFilterCbMonthly"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="@dimen/notes_checkbox_min_width"
+                    android:minHeight="@dimen/notes_filter_checkbox_min_height"
+                    android:paddingStart="@dimen/notes_checkbox_padding_start"
+                    android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                    android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                    android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                    android:scaleX="@dimen/notes_filter_checkbox_scale"
+                    android:scaleY="@dimen/notes_filter_checkbox_scale"
+                    android:text="Monthly"
+                    android:textSize="@dimen/notes_filter_checkbox_text_size"
+                    android:transformPivotX="0dp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Status Filter: All History, Done, Deleted -->
         <LinearLayout
+            android:id="@+id/historyFilterRowStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="4dp">
+            android:layout_marginTop="@dimen/notes_filter_row_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tvHistoryStatusLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:text="Status:"
-                android:textStyle="bold"
-                android:textSize="12sp"
                 android:textColor="#555555"
-                android:layout_gravity="center_vertical"/>
+                android:textSize="@dimen/notes_filter_label_text_size"
+                android:textStyle="bold" />
 
             <Spinner
                 android:id="@+id/historyStatusFilterSpinner"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" />
+                android:layout_height="@dimen/notes_filter_spinner_height"
+                android:layout_marginStart="@dimen/notes_filter_spinner_margin_start"
+                android:minHeight="@dimen/notes_filter_spinner_height" />
         </LinearLayout>
 
         <!-- Toggle Section Visibilities -->
         <LinearLayout
+            android:id="@+id/historyFilterRowHide"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="4dp">
+            android:layout_marginTop="@dimen/notes_filter_row_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tvHistoryHideSectionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:text="Hide Section:"
-                android:textStyle="bold"
-                android:textSize="12sp"
                 android:textColor="#555555"
-                android:layout_gravity="center_vertical"/>
+                android:textSize="@dimen/notes_filter_label_text_size"
+                android:textStyle="bold" />
 
             <CheckBox
                 android:id="@+id/historyHideCbSection1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_hide_checkbox_min_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_hide_checkbox_scale"
+                android:scaleY="@dimen/notes_hide_checkbox_scale"
                 android:text="1"
-                android:textSize="12sp" />
+                android:textSize="@dimen/notes_hide_checkbox_text_size" />
 
             <CheckBox
                 android:id="@+id/historyHideCbSection2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_hide_checkbox_min_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_hide_checkbox_scale"
+                android:scaleY="@dimen/notes_hide_checkbox_scale"
                 android:text="2"
-                android:textSize="12sp" />
+                android:textSize="@dimen/notes_hide_checkbox_text_size" />
 
             <CheckBox
                 android:id="@+id/historyHideCbSection3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_hide_checkbox_min_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_hide_checkbox_scale"
+                android:scaleY="@dimen/notes_hide_checkbox_scale"
                 android:text="3"
-                android:textSize="12sp" />
+                android:textSize="@dimen/notes_hide_checkbox_text_size" />
 
             <CheckBox
                 android:id="@+id/historyHideCbSection4"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="@dimen/notes_checkbox_min_width"
+                android:minHeight="@dimen/notes_hide_checkbox_min_height"
+                android:paddingStart="@dimen/notes_checkbox_padding_start"
+                android:paddingTop="@dimen/notes_checkbox_padding_vertical"
+                android:paddingEnd="@dimen/notes_checkbox_padding_end"
+                android:paddingBottom="@dimen/notes_checkbox_padding_vertical"
+                android:scaleX="@dimen/notes_hide_checkbox_scale"
+                android:scaleY="@dimen/notes_hide_checkbox_scale"
                 android:text="4"
-                android:textSize="12sp" />
+                android:textSize="@dimen/notes_hide_checkbox_text_size" />
         </LinearLayout>
 
         <!-- Sorting Section -->
         <LinearLayout
+            android:id="@+id/historyFilterRowSort"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="4dp">
+            android:layout_marginTop="@dimen/notes_filter_row_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tvHistorySortByLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:text="Sort by:"
-                android:textStyle="bold"
-                android:textSize="12sp"
                 android:textColor="#555555"
-                android:layout_gravity="center_vertical"/>
+                android:textSize="@dimen/notes_filter_label_text_size"
+                android:textStyle="bold" />
 
             <Spinner
                 android:id="@+id/historySortSpinner"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" />
+                android:layout_height="@dimen/notes_filter_spinner_height"
+                android:layout_marginStart="@dimen/notes_filter_spinner_margin_start"
+                android:minHeight="@dimen/notes_filter_spinner_height" />
         </LinearLayout>
 
     </LinearLayout>
@@ -213,7 +356,7 @@
         android:id="@+id/recyclerViewHistory"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scrollbars="vertical"
-        android:layout_below="@id/filterLayoutHistory"/>
+        android:layout_below="@id/filterLayoutHistory"
+        android:scrollbars="vertical" />
 
 </RelativeLayout>

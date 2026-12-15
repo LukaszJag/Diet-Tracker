@@ -1,3 +1,4 @@
+
 package com.lukaszjag.diet_tracker_android.tools.notes_tool;
 
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.learning_categories.LearningCategories;
@@ -26,6 +27,8 @@ public class Note {
     private boolean isGeneralToDo;
     private boolean isTodayTask;
     private boolean isToBuyTask;
+    private boolean isWeeklyTask;
+    private boolean isMonthlyTask;
 
     // Status flags
     private boolean isDone;
@@ -53,6 +56,8 @@ public class Note {
         this.noteCategory = "Java ecosystem";
         this.noteSubcategory = "Java";
         this.noteUrgently = "no urgent scale";
+        this.isWeeklyTask = false;
+        this.isMonthlyTask = false;
         this.isDone = false;
         this.isDeleted = false;
     }
@@ -64,14 +69,40 @@ public class Note {
                 boolean isDone, boolean isDeleted,
                 LearningCategories noteLearningCategories, String dateCreated, String dateDeadline) {
         this(id, noteTitle, noteSubtitle, noteDescription, noteCategory, noteSubcategory, noteUrgently,
-                isLearning, isGeneralToDo, isTodayTask, isToBuyTask, isDone, isDeleted,
-                noteLearningCategories, dateCreated, dateDeadline, "", "");
+                isLearning, isGeneralToDo, isTodayTask, isToBuyTask, false, false,
+                isDone, isDeleted, noteLearningCategories, dateCreated, dateDeadline, "", "");
     }
 
-    // New 18-arg constructor with dateCompleted and dateDeleted
+    // Existing 18-arg constructor kept for compatibility (with dateCompleted and dateDeleted)
     public Note(long id, String noteTitle, String noteSubtitle, String noteDescription,
                 String noteCategory, String noteSubcategory, String noteUrgently,
                 boolean isLearning, boolean isGeneralToDo, boolean isTodayTask, boolean isToBuyTask,
+                boolean isDone, boolean isDeleted,
+                LearningCategories noteLearningCategories, String dateCreated, String dateDeadline,
+                String dateCompleted, String dateDeleted) {
+        this(id, noteTitle, noteSubtitle, noteDescription, noteCategory, noteSubcategory, noteUrgently,
+                isLearning, isGeneralToDo, isTodayTask, isToBuyTask, false, false,
+                isDone, isDeleted, noteLearningCategories, dateCreated, dateDeadline,
+                dateCompleted, dateDeleted);
+    }
+
+    // 18-arg constructor with weekly & monthly flags
+    public Note(long id, String noteTitle, String noteSubtitle, String noteDescription,
+                String noteCategory, String noteSubcategory, String noteUrgently,
+                boolean isLearning, boolean isGeneralToDo, boolean isTodayTask, boolean isToBuyTask,
+                boolean isWeeklyTask, boolean isMonthlyTask,
+                boolean isDone, boolean isDeleted,
+                LearningCategories noteLearningCategories, String dateCreated, String dateDeadline) {
+        this(id, noteTitle, noteSubtitle, noteDescription, noteCategory, noteSubcategory, noteUrgently,
+                isLearning, isGeneralToDo, isTodayTask, isToBuyTask, isWeeklyTask, isMonthlyTask,
+                isDone, isDeleted, noteLearningCategories, dateCreated, dateDeadline, "", "");
+    }
+
+    // Full 20-arg constructor with weekly, monthly, dateCompleted, and dateDeleted
+    public Note(long id, String noteTitle, String noteSubtitle, String noteDescription,
+                String noteCategory, String noteSubcategory, String noteUrgently,
+                boolean isLearning, boolean isGeneralToDo, boolean isTodayTask, boolean isToBuyTask,
+                boolean isWeeklyTask, boolean isMonthlyTask,
                 boolean isDone, boolean isDeleted,
                 LearningCategories noteLearningCategories, String dateCreated, String dateDeadline,
                 String dateCompleted, String dateDeleted) {
@@ -86,6 +117,8 @@ public class Note {
         this.isGeneralToDo = isGeneralToDo;
         this.isTodayTask = isTodayTask;
         this.isToBuyTask = isToBuyTask;
+        this.isWeeklyTask = isWeeklyTask;
+        this.isMonthlyTask = isMonthlyTask;
         this.isDone = isDone;
         this.isDeleted = isDeleted;
         this.noteLearningCategories = noteLearningCategories;
@@ -109,6 +142,8 @@ public class Note {
             json.put("isGeneralToDo", isGeneralToDo);
             json.put("isTodayTask", isTodayTask);
             json.put("isToBuyTask", isToBuyTask);
+            json.put("isWeeklyTask", isWeeklyTask);
+            json.put("isMonthlyTask", isMonthlyTask);
             json.put("isDone", isDone);
             json.put("isDeleted", isDeleted);
             json.put("dateCreated", dateCreated);
@@ -143,6 +178,8 @@ public class Note {
             boolean isGeneralToDo = json.optBoolean("isGeneralToDo", false);
             boolean isTodayTask = json.optBoolean("isTodayTask", false);
             boolean isToBuyTask = json.optBoolean("isToBuyTask", false);
+            boolean isWeeklyTask = json.optBoolean("isWeeklyTask", false);
+            boolean isMonthlyTask = json.optBoolean("isMonthlyTask", false);
             boolean isDone = json.optBoolean("isDone", false);
             boolean isDeleted = json.optBoolean("isDeleted", false);
             String dateCreated = json.optString("dateCreated", "");
@@ -160,8 +197,8 @@ public class Note {
             }
 
             return new Note(id, title, subtitle, description, category, subcategory, urgently,
-                    isLearning, isGeneralToDo, isTodayTask, isToBuyTask, isDone, isDeleted,
-                    lc, dateCreated, dateDeadline, dateCompleted, dateDeleted);
+                    isLearning, isGeneralToDo, isTodayTask, isToBuyTask, isWeeklyTask, isMonthlyTask,
+                    isDone, isDeleted, lc, dateCreated, dateDeadline, dateCompleted, dateDeleted);
         } catch (Exception e) {
             e.printStackTrace();
             return null;
@@ -210,6 +247,10 @@ public class Note {
     public void setTodayTask(boolean todayTask) { isTodayTask = todayTask; }
     public boolean isToBuyTask() { return isToBuyTask; }
     public void setToBuyTask(boolean toBuyTask) { isToBuyTask = toBuyTask; }
+    public boolean isWeeklyTask() { return isWeeklyTask; }
+    public void setWeeklyTask(boolean weeklyTask) { isWeeklyTask = weeklyTask; }
+    public boolean isMonthlyTask() { return isMonthlyTask; }
+    public void setMonthlyTask(boolean monthlyTask) { isMonthlyTask = monthlyTask; }
     public boolean isDone() { return isDone; }
     public void setDone(boolean done) { isDone = done; }
     public boolean isDeleted() { return isDeleted; }

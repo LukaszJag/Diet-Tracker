@@ -156,27 +156,9 @@
                     android:background="#E0E0E0" />
 
                 <Button
-                    android:id="@+id/widgetSettingsButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/buttons_main"
-                    android:text="Widget Color"
-                    app:backgroundTint="@null" />
-
-                <Button
-                    android:id="@+id/appSettingsButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/buttons_main"
-                    android:text="App Settings"
-                    app:backgroundTint="@null" />
-
-                <Button
                     android:id="@+id/settingsButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
                     android:background="@drawable/buttons_main"
                     android:text="Settings"
                     app:backgroundTint="@null" />

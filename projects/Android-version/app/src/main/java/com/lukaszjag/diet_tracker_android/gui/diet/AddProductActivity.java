@@ -58,12 +58,13 @@ public class AddProductActivity extends AppCompatActivity {
         handleIntentExtras();
         setupListeners();
         updateMacroPreview();
+        ThemeHelper.applyAddProductTheme(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applyAddProductTheme(this);
     }
 
     private void initViews() {
@@ -262,16 +263,18 @@ public class AddProductActivity extends AppCompatActivity {
         }
         msg.append("\nDo you still want to add this product?");
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Product Already Exists")
                 .setMessage(msg.toString())
-                .setPositiveButton("Add Anyway", (dialog, which) -> insertProductToAzure(
+                .setPositiveButton("Add Anyway", (d, which) -> insertProductToAzure(
                         name, brand, packageWeight, macroFor,
                         kcal, protein, fat, carbs, comment
                 ))
-                .setNegativeButton("Cancel", (dialog, which) -> setSavingState(false))
-                .setOnCancelListener(dialog -> setSavingState(false))
-                .show();
+                .setNegativeButton("Cancel", (d, which) -> setSavingState(false))
+                .setOnCancelListener(d -> setSavingState(false))
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
     }
 
     private void insertProductToAzure(

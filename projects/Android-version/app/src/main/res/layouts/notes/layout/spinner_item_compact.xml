@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1"
+    style="?android:attr/spinnerItemStyle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="marquee"
+    android:paddingStart="@dimen/notes_spinner_item_padding_h"
+    android:paddingTop="@dimen/notes_spinner_item_padding_v"
+    android:paddingEnd="@dimen/notes_spinner_item_padding_h"
+    android:paddingBottom="@dimen/notes_spinner_item_padding_v"
+    android:singleLine="true"
+    android:textAlignment="inherit"
+    android:textSize="@dimen/notes_spinner_text_size" />

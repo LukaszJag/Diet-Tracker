@@ -29,6 +29,7 @@ import com.lukaszjag.diet_tracker_android.tools.products_tools.MyAdapterProduct;
 import com.lukaszjag.diet_tracker_android.tools.products_tools.Product;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.QueryMaker;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.RowInTable;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 import com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider;
 
 import java.text.SimpleDateFormat;
@@ -72,6 +73,7 @@ public class DayData extends AppCompatActivity {
 
         setupAllElements();
         addListeners();
+        ThemeHelper.applyDayDataTheme(this);
 
         // Initialize RecyclerView
         recyclerView = findViewById(R.id.recyclerView);
@@ -86,6 +88,15 @@ public class DayData extends AppCompatActivity {
 
         // Pull active date records
         updateDateAndFetch();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applyDayDataTheme(this);
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
     }
 
     private void setupAllElements() {
@@ -291,7 +302,9 @@ public class DayData extends AppCompatActivity {
         builder.setMessage(text.toString());
         builder.setPositiveButton("Edit", (dialog, which) -> showEditMealDialog(product));
         builder.setNegativeButton("Close", null);
-        builder.show();
+        AlertDialog infoDialog = builder.create();
+        infoDialog.show();
+        ThemeHelper.styleAlertDialog(infoDialog);
     }
 
     private void showEditMealDialog(Product product) {
@@ -426,39 +439,44 @@ public class DayData extends AppCompatActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
-        deleteBtn.setOnClickListener(v -> new AlertDialog.Builder(DayData.this)
-                .setTitle("Delete from database")
-                .setMessage("Are you sure you want to delete \"" + product.getProductName() + "\" from the database?")
-                .setPositiveButton("Yes, Delete", (d, w) -> {
-                    String deleteQuery = QueryMaker.deleteMealFromCalendarTable(
-                            product.getRowId(),
-                            product.getDayDate(),
-                            product.getMealName(),
-                            product.getProductName(),
-                            product.getProductMeasureOfProductWeightToCalculateMacro()
-                    );
-                    GetFromSQLDatabase.runAzureQueryAIChat(deleteQuery, new AzureDataCallback() {
-                        @Override
-                        public void onSuccess(ArrayList<RowInTable> resultTable) {
-                            runOnUiThread(() -> {
-                                Toast.makeText(DayData.this, "Deleted from database!", Toast.LENGTH_SHORT).show();
-                                dialog.dismiss();
-                                getDataForDate(dateOfData);
-                                DietWidgetProvider.forceWidgetUpdate(DayData.this);
-                            });
-                        }
+        deleteBtn.setOnClickListener(v -> {
+            AlertDialog confirmDelete = new AlertDialog.Builder(DayData.this)
+                    .setTitle("Delete from database")
+                    .setMessage("Are you sure you want to delete \"" + product.getProductName() + "\" from the database?")
+                    .setPositiveButton("Yes, Delete", (d, w) -> {
+                        String deleteQuery = QueryMaker.deleteMealFromCalendarTable(
+                                product.getRowId(),
+                                product.getDayDate(),
+                                product.getMealName(),
+                                product.getProductName(),
+                                product.getProductMeasureOfProductWeightToCalculateMacro()
+                        );
+                        GetFromSQLDatabase.runAzureQueryAIChat(deleteQuery, new AzureDataCallback() {
+                            @Override
+                            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                                runOnUiThread(() -> {
+                                    Toast.makeText(DayData.this, "Deleted from database!", Toast.LENGTH_SHORT).show();
+                                    dialog.dismiss();
+                                    getDataForDate(dateOfData);
+                                    DietWidgetProvider.forceWidgetUpdate(DayData.this);
+                                });
+                            }
 
-                        @Override
-                        public void onFailure(String errorMessage) {
-                            runOnUiThread(() ->
-                                    Toast.makeText(DayData.this, "Failed to delete: " + errorMessage, Toast.LENGTH_LONG).show());
-                        }
-                    });
-                })
-                .setNegativeButton("Cancel", null)
-                .show());
+                            @Override
+                            public void onFailure(String errorMessage) {
+                                runOnUiThread(() ->
+                                        Toast.makeText(DayData.this, "Failed to delete: " + errorMessage, Toast.LENGTH_LONG).show());
+                            }
+                        });
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .create();
+            confirmDelete.show();
+            ThemeHelper.styleAlertDialog(confirmDelete);
+        });
 
         dialog.show();
+        ThemeHelper.applyEditMealDialogTheme(dialog, dialogView);
 
         // Override Save click so invalid amount does not dismiss the dialog
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

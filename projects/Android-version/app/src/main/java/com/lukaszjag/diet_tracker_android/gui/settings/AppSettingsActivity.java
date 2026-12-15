@@ -57,7 +57,7 @@ public class AppSettingsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applySettingsScreenTheme(this);
     }
 
     private void updateButtonColorUI(int color) {
@@ -151,7 +151,7 @@ public class AppSettingsActivity extends AppCompatActivity {
                     null
             );
 
-            ThemeHelper.applyButtonTheme(this);
+            ThemeHelper.applySettingsScreenTheme(this);
             Toast.makeText(this, "Settings saved & syncing to cloud!", Toast.LENGTH_SHORT).show();
             finish();
         });

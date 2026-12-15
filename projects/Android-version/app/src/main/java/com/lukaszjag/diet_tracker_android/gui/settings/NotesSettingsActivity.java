@@ -1,5 +1,6 @@
 package com.lukaszjag.diet_tracker_android.gui.settings;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -22,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.lukaszjag.diet_tracker_android.R;
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.NoteCategoryData;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 import com.lukaszjag.diet_tracker_android.tools.widget.ColorHueBarView;
@@ -42,6 +44,12 @@ public class NotesSettingsActivity extends AppCompatActivity {
 
         mainCategories = NoteCategoryData.getMainCategories();
 
+        Button btnOpenNotesUiSizes = findViewById(R.id.btnOpenNotesUiSizes);
+        if (btnOpenNotesUiSizes != null) {
+            btnOpenNotesUiSizes.setOnClickListener(v ->
+                    startActivity(new Intent(NotesSettingsActivity.this, NotesUiSettingsActivity.class)));
+        }
+
         rvCategoryColors = findViewById(R.id.rvCategoryColors);
         rvCategoryColors.setLayoutManager(new LinearLayoutManager(this));
         adapter = new CategoryColorAdapter(mainCategories);
@@ -57,8 +65,9 @@ public class NotesSettingsActivity extends AppCompatActivity {
         });
 
         AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
-            if (success && adapter != null) {
-                adapter.notifyDataSetChanged();
+            if (success) {
+                ThemeHelper.applySettingsScreenTheme(NotesSettingsActivity.this);
+                if (adapter != null) adapter.notifyDataSetChanged();
             }
         }));
     }
@@ -66,7 +75,7 @@ public class NotesSettingsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applyButtonTheme(this);
+        ThemeHelper.applySettingsScreenTheme(this);
         if (adapter != null) {
             adapter.notifyDataSetChanged();
         }
@@ -80,6 +89,14 @@ public class NotesSettingsActivity extends AppCompatActivity {
         ColorHueBarView huePicker = dialogView.findViewById(R.id.cpHuePicker);
         View colorPreview = dialogView.findViewById(R.id.cpColorPreview);
         EditText etHex = dialogView.findViewById(R.id.cpEtHex);
+
+        int cardBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
+        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        dialogView.setBackgroundColor(cardBg);
+        tvTitle.setTextColor(primaryText);
+        ThemeHelper.applyEditTextColors(etHex, primaryText, secondaryText, accent);
 
         tvTitle.setText("Color for: " + categoryName);
 
@@ -134,7 +151,7 @@ public class NotesSettingsActivity extends AppCompatActivity {
         });
 
         View.OnClickListener presetClick = v -> {
-            int presetColor = AppSettings.DEFAULT_NOTE_BG_COLOR;
+            int presetColor = AppSettings.getAppColorByKey(NotesSettingsActivity.this, AppColorConfig.KEY_NOTE_DEFAULT_BG);
             int id = v.getId();
             if (id == R.id.cpPresetBlue) presetColor = Color.parseColor("#E3F2FD");
             else if (id == R.id.cpPresetGreen) presetColor = Color.parseColor("#E8F5E9");
@@ -158,7 +175,7 @@ public class NotesSettingsActivity extends AppCompatActivity {
         dialogView.findViewById(R.id.cpPresetPurple).setOnClickListener(presetClick);
         dialogView.findViewById(R.id.cpPresetRed).setOnClickListener(presetClick);
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(dialogView)
                 .setPositiveButton("Apply", (d, which) -> {
                     int chosenColor = Color.HSVToColor(hsv);
@@ -171,7 +188,9 @@ public class NotesSettingsActivity extends AppCompatActivity {
                     Toast.makeText(NotesSettingsActivity.this, categoryName + " color saved", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
     }
 
     private void applySwatchBackground(View view, int color) {
@@ -202,6 +221,13 @@ public class NotesSettingsActivity extends AppCompatActivity {
             String category = categories.get(position);
             int color = AppSettings.getNoteCategoryColor(NotesSettingsActivity.this, category);
             int btnColor = AppSettings.getButtonColor(NotesSettingsActivity.this);
+            int cardBg = AppSettings.getAppColorByKey(NotesSettingsActivity.this, AppColorConfig.KEY_CARD_BG);
+            int primaryText = AppSettings.getAppColorByKey(NotesSettingsActivity.this, AppColorConfig.KEY_PRIMARY_TEXT);
+            int secondaryText = AppSettings.getAppColorByKey(NotesSettingsActivity.this, AppColorConfig.KEY_SECONDARY_TEXT);
+
+            holder.itemView.setBackgroundColor(cardBg);
+            holder.tvName.setTextColor(primaryText);
+            holder.tvHex.setTextColor(secondaryText);
 
             holder.tvName.setText(category);
             holder.tvHex.setText(String.format("#%06X", (0xFFFFFF & color)));

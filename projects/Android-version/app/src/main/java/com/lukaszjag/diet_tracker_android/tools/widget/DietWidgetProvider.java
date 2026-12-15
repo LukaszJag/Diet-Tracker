@@ -1,3 +1,4 @@
+
 package com.lukaszjag.diet_tracker_android.tools.widget;
 
 import android.app.PendingIntent;
@@ -18,6 +19,8 @@ import com.lukaszjag.diet_tracker_android.gui.diet.day_data_view.DayData;
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.AzureDataCallback;
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatabase;
 import com.lukaszjag.diet_tracker_android.tools.date_tools.MyDate;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.QueryMaker;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.RowInTable;
 
@@ -172,20 +175,26 @@ public class DietWidgetProvider extends AppWidgetProvider {
 
         views.setTextViewText(R.id.widgetDateTextView, displayDateText);
         views.setTextViewText(R.id.widgetKcalTextView, "Pobieranie...");
+
+        int bgColor = AppSettings.getWidgetBgColor(context);
+        views.setInt(R.id.widgetRoot, "setBackgroundColor", bgColor);
+
+        // Jeśli tło jest ciemne, zmień kolor daty na jasny
+        double darkness = 1 - (0.299 * Color.red(bgColor) + 0.587 * Color.green(bgColor) + 0.114 * Color.blue(bgColor)) / 255;
+        int headerTextColor = (darkness > 0.5) ? Color.WHITE : Color.parseColor("#333333");
+        views.setTextColor(R.id.widgetDateTextView, headerTextColor);
+
+        views.setTextColor(R.id.widgetKcalTextView, AppSettings.getAppColorByKey(context, AppColorConfig.KEY_MACRO_KCAL));
+        views.setTextColor(R.id.widgetProteinTextView, AppSettings.getAppColorByKey(context, AppColorConfig.KEY_MACRO_PROTEIN));
+        views.setTextColor(R.id.widgetFatTextView, AppSettings.getAppColorByKey(context, AppColorConfig.KEY_MACRO_FAT));
+        views.setTextColor(R.id.widgetCarbsTextView, AppSettings.getAppColorByKey(context, AppColorConfig.KEY_MACRO_CARBS));
+        views.setTextColor(R.id.widgetEmptyView, AppSettings.getAppColorByKey(context, AppColorConfig.KEY_WIDGET_ITEM_DETAILS));
+
         appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views);
 
         // 7. Zapytanie SQL do Azure
         String query = QueryMaker.getAllProductsFromCalendarTableLikeDate(selectedDate);
         Log.d(TAG, "Fetching data for date: " + selectedDate + " | Query: " + query);
-
-        SharedPreferences prefs = context.getSharedPreferences("DietWidgetPrefs", Context.MODE_PRIVATE);
-        int bgColor = prefs.getInt("widget_bg_color", Color.WHITE);
-        views.setInt(R.id.widgetRoot, "setBackgroundColor", bgColor);
-
-// Jeśli tło jest ciemne, zmień kolor daty na jasny
-        double darkness = 1 - (0.299 * Color.red(bgColor) + 0.587 * Color.green(bgColor) + 0.114 * Color.blue(bgColor)) / 255;
-        int headerTextColor = (darkness > 0.5) ? Color.WHITE : Color.parseColor("#333333");
-        views.setTextColor(R.id.widgetDateTextView, headerTextColor);
 
         GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
             @Override

@@ -1,6 +1,102 @@
 <resources>
+    <!-- Existing App Dimensions -->
     <dimen name="fab_margin">16dp</dimen>
     <dimen name="add_product_to_calendar_edit_text_height">40dp</dimen>
     <dimen name="add_product_to_calendar_edit_text_text_size">20sp</dimen>
     <dimen name="text_size_in_add_meal">20dp</dimen>
+
+    <!-- =================================================================== -->
+    <!-- NOTES UI - CENTRAL DEFAULT SIZE CONFIGURATION                       -->
+    <!-- All defaults below can also be adjusted inside Settings -> Notes UI -->
+    <!-- =================================================================== -->
+
+    <!-- Shared CheckBox Spacing -->
+    <dimen name="notes_checkbox_min_width">0dp</dimen>
+    <dimen name="notes_checkbox_padding_start">0dp</dimen>
+    <dimen name="notes_checkbox_padding_end">2dp</dimen>
+    <dimen name="notes_checkbox_padding_vertical">0dp</dimen>
+
+    <!-- Filter CheckBoxes (Learning, General, Today, To Buy, Weekly, Monthly) -->
+    <dimen name="notes_filter_checkbox_min_height">22dp</dimen>
+    <dimen name="notes_filter_checkbox_text_size">10sp</dimen>
+    <item name="notes_filter_checkbox_scale" format="float" type="dimen">0.78</item>
+
+    <!-- Hide-Section CheckBoxes (1, 2, 3, 4) -->
+    <dimen name="notes_hide_checkbox_min_height">20dp</dimen>
+    <dimen name="notes_hide_checkbox_text_size">10sp</dimen>
+    <item name="notes_hide_checkbox_scale" format="float" type="dimen">0.75</item>
+
+    <!-- Note Card CheckBoxes (in item_layout.xml) -->
+    <dimen name="notes_item_checkbox_min_height">18dp</dimen>
+    <dimen name="notes_item_checkbox_text_size">8sp</dimen>
+    <item name="notes_item_checkbox_scale" format="float" type="dimen">0.70</item>
+
+    <!-- Note Dialog CheckBoxes (in dialog_note.xml) -->
+    <dimen name="notes_dialog_checkbox_height">24dp</dimen>
+    <dimen name="notes_dialog_checkbox_text_size">11sp</dimen>
+    <item name="notes_dialog_checkbox_scale" format="float" type="dimen">0.80</item>
+
+    <!-- Notes & NotesHistory Toolbar -->
+    <dimen name="notes_toolbar_height">40dp</dimen>
+    <dimen name="notes_toolbar_title_text_size">15sp</dimen>
+    <dimen name="notes_toolbar_button_height">28dp</dimen>
+    <dimen name="notes_toolbar_button_min_width">0dp</dimen>
+    <dimen name="notes_toolbar_button_padding_h">10dp</dimen>
+    <dimen name="notes_toolbar_button_text_size">11sp</dimen>
+    <dimen name="notes_toolbar_margin_end">10dp</dimen>
+
+    <!-- Notes & NotesHistory Filter Area -->
+    <dimen name="notes_filter_container_padding">5dp</dimen>
+    <dimen name="notes_filter_row_margin_top">2dp</dimen>
+    <dimen name="notes_filter_label_text_size">10sp</dimen>
+    <dimen name="notes_filter_input_min_height">26dp</dimen>
+    <dimen name="notes_filter_input_padding_v">2dp</dimen>
+    <dimen name="notes_filter_input_text_size">10sp</dimen>
+    <dimen name="notes_filter_spinner_height">26dp</dimen>
+    <dimen name="notes_filter_spinner_margin_start">6dp</dimen>
+    <dimen name="notes_filter_button_height">28dp</dimen>
+    <dimen name="notes_filter_button_padding_h">8dp</dimen>
+    <dimen name="notes_filter_button_text_size">10sp</dimen>
+    <dimen name="notes_filter_button_margin_start">6dp</dimen>
+
+    <!-- Compact Spinners -->
+    <dimen name="notes_spinner_text_size">10sp</dimen>
+    <dimen name="notes_spinner_item_padding_h">4dp</dimen>
+    <dimen name="notes_spinner_item_padding_v">2dp</dimen>
+    <dimen name="notes_spinner_dropdown_height">32dp</dimen>
+    <dimen name="notes_spinner_dropdown_text_size">11sp</dimen>
+    <dimen name="notes_spinner_dropdown_padding_h">8dp</dimen>
+
+    <!-- Note Card (item_layout.xml) -->
+    <dimen name="notes_item_margin">4dp</dimen>
+    <dimen name="notes_item_padding">7dp</dimen>
+    <dimen name="notes_item_index_text_size">9sp</dimen>
+    <dimen name="notes_item_index_margin_bottom">1dp</dimen>
+    <dimen name="notes_item_title_text_size">12sp</dimen>
+    <dimen name="notes_item_subtitle_text_size">10sp</dimen>
+    <dimen name="notes_item_subtitle_margin_top">1dp</dimen>
+    <dimen name="notes_item_desc_text_size">8sp</dimen>
+    <dimen name="notes_item_desc_margin_top">2dp</dimen>
+    <dimen name="notes_item_section_margin_top">1dp</dimen>
+    <dimen name="notes_item_category_text_size">8sp</dimen>
+    <dimen name="notes_item_urgency_text_size">8sp</dimen>
+    <dimen name="notes_item_dates_text_size">8sp</dimen>
+    <dimen name="notes_item_days_since_text_size">8sp</dimen>
+    <dimen name="notes_item_history_date_text_size">8sp</dimen>
+    <dimen name="notes_item_history_date_margin_top">1dp</dimen>
+
+    <!-- Create / Edit Note Dialog (dialog_note.xml) -->
+    <dimen name="notes_dialog_padding">12dp</dimen>
+    <dimen name="notes_dialog_title_text_size">15sp</dimen>
+    <dimen name="notes_dialog_title_margin_bottom">8dp</dimen>
+    <dimen name="notes_dialog_input_height">34dp</dimen>
+    <dimen name="notes_dialog_input_padding_v">2dp</dimen>
+    <dimen name="notes_dialog_input_text_size">12sp</dimen>
+    <dimen name="notes_dialog_category_row_height">26dp</dimen>
+    <dimen name="notes_dialog_category_label_text_size">12sp</dimen>
+    <dimen name="notes_dialog_deadline_margin_top">6dp</dimen>
+    <dimen name="notes_dialog_button_height">34dp</dimen>
+    <dimen name="notes_dialog_button_text_size">11sp</dimen>
+    <dimen name="notes_dialog_action_row_margin_top">10dp</dimen>
+    <dimen name="notes_dialog_action_button_gap">4dp</dimen>
 </resources>

@@ -1,7 +1,6 @@
+
 package com.lukaszjag.diet_tracker_android.tools.widget;
 
-import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.Editable;
@@ -15,6 +14,8 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
 
 import java.util.Locale;
 
@@ -50,8 +51,7 @@ public class WidgetColorSettingsActivity extends AppCompatActivity {
         saveColorButton = findViewById(R.id.saveColorButton);
 
         // Odczyt wcześniej zapisanego koloru (domyślnie biały)
-        SharedPreferences prefs = getSharedPreferences("DietWidgetPrefs", Context.MODE_PRIVATE);
-        int savedColor = prefs.getInt("widget_bg_color", Color.WHITE);
+        int savedColor = AppSettings.getWidgetBgColor(this);
         setColor(savedColor);
 
         // Listenery pickera
@@ -89,17 +89,23 @@ public class WidgetColorSettingsActivity extends AppCompatActivity {
         findViewById(R.id.presetAmoled).setOnClickListener(v -> setColor(0xFF000000));
         findViewById(R.id.presetBlue).setOnClickListener(v -> setColor(0xFF1E3A8A));
 
-        // Zapis
+        // Zapis + synchronizacja z Azure SQL
         saveColorButton.setOnClickListener(v -> {
             int finalColor = Color.HSVToColor(new float[]{currentHue, currentSat, currentVal});
-            prefs.edit().putInt("widget_bg_color", finalColor).apply();
+            AppSettings.setWidgetBgColorWithSync(this, finalColor, null);
 
             // Odśwież widżet na pulpicie
             DietWidgetProvider.forceWidgetUpdate(this);
 
-            Toast.makeText(this, "Widget background updated!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Widget background updated & syncing!", Toast.LENGTH_SHORT).show();
             finish();
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applySettingsScreenTheme(this);
     }
 
     private void setColor(int color) {

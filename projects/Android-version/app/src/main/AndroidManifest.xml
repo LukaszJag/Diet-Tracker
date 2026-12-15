@@ -39,9 +39,19 @@
             android:label="Settings" />
 
         <activity
+            android:name=".gui.settings.AllColorsSettingsActivity"
+            android:exported="false"
+            android:label="All App Colors" />
+
+        <activity
             android:name=".gui.settings.NotesSettingsActivity"
             android:exported="false"
             android:label="Notes Settings" />
+
+        <activity
+            android:name=".gui.settings.NotesUiSettingsActivity"
+            android:exported="false"
+            android:label="Notes UI &amp; CheckBox Sizes" />
 
         <activity
             android:name=".gui.diet.GetProductData"
