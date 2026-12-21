@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <Button
+        android:id="@+id/btnPickColorNoteFile"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="Pick .txt file from device" />
+
+    <EditText
+        android:id="@+id/etImportColorNoteText"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:gravity="top|start"
+        android:hint="Or paste ColorNote checklist text here ([ ] ... / [V] ...)..."
+        android:inputType="textMultiLine"
+        android:scrollbars="vertical"
+        android:textSize="12sp" />
+
+</LinearLayout>

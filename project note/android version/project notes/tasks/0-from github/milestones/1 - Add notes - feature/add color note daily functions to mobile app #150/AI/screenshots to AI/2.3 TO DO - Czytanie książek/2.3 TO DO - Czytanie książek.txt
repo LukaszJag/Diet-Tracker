@@ -1,0 +1,27 @@
+[ ] ------------------------------------------------------------------------------
+[ ] ----------------- Czytanie książek -----------------------
+[ ] ---------- 20.12.26
+[ ] Łączna ilość stron:
+-> /20
+[ ] ------------------------------------------------------------------------------
+[ ] 1. "Pułapki myślenia. O myśleniu szybkim i wolnym"
+-> /10
+[ ] 2. "Ci sprytni Słowianie"
+-> /10
+[ ] 3. "Przypadki Robinsona Kruzoe"
+-> /10
+[ ] 4. "Blade Runner. Czy androidy marzą o elektrycznych owcach? "
+-> /10
+[ ] 5. " Ludzie bezdomni "
+-> /10
+[ ] 6. "Duch w sieci. Moje przygody jako najbardziej poszukiwanego hakera wszech czasów"
+-> /10
+[ ] 7. " Złoto, banki, ludzie - krótka historia pieniądza"
+-> /10
+[ ] 8. "Umysł nieracjonalny"
+-> /10
+[ ] 9. "Milion małych kawałków"
+-> /10
+[ ] 10. "Ekstremista"
+-> /10
+[ ] -----------------------------------------------------------------------------------

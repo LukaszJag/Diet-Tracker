@@ -138,7 +138,7 @@ public class ThemeHelper {
             headerTitle.setTextColor(headerText);
         }
 
-        int[] sectionIds = {R.id.sectionDiet, R.id.sectionNotes, R.id.sectionSettings};
+        int[] sectionIds = {R.id.sectionDiet, R.id.sectionNotes, R.id.sectionDailyStats, R.id.sectionSettings};
         for (int id : sectionIds) {
             View sec = activity.findViewById(id);
             if (sec instanceof ViewGroup) {

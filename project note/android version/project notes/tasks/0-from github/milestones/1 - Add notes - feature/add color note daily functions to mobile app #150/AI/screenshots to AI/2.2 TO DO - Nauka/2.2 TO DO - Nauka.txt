@@ -1,0 +1,439 @@
+[ ] ------------------------ Nauka - Główne ----------------------------
+[ ] ---------- 20.12.26
+[ ] Łączny czas:
+-> 1"12'/3"
+[ ] - -> 1 ------------------------------------------------------------------------------ Java ecosystem
+[ ] 1. Java:
+Książka - ???:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /4 str.
+-> /20'
+[ ] 2. Spring:
+Książka - "Spring Start Here - Laurentiu Splica" :
+-> /4 str.
+-> /20'
+
+Udemy :
+-> /2
+-> /x'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /4 str
+-> /20'
+-> /2
+[ ] 3. JUnit:
+Książka -Spring Start Here:
+-> /4 str.
+-> /20'
+
+Udemy:
+-> /2
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /4str.
+-> /20'
+[ ] 4. Android:
+Książka - Android Programming for Beginners 3rd Edition:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+-> Ogólnie:
+--> /4str.
+--> /20'
+[V] 5. Java – Web Scraping:
+Książka ???:
+-> /8 str.
+-> /20'
+
+Youtube-scraper:
+-> /20'
+
+Job-finder:
+-> 1"12'/20'
+
+Firefox Bookmarks Manager:
+-> /20'
+
+P+R:
+-> /20'
+
+-> Ogólnie:
+--> 0/8str.
+--> 1"12'/20'
+[ ] 6. Java Diet Tracker:
+Wypełnione dni:
+-> /4 dni
+Czas:
+-> /20'
+
+Android version:
+-> /20'
+
+Ogólnie:
+-> /4 dni
+-> /20'
+[ ] - -> 2 ------------------------------------------------------------------------------ Frontend
+[ ] 1. HTML, CSS ->
+Udemy:
+-> /2
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /2
+-> /20'
+[ ] 2. JavaScript:
+Książka - ???:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+-> Ogólnie:
+--> /4str.
+--> /20'
+[ ] - -> 3 ------------------------------------------------------------------------------ Cloud and Infrastructure
+[ ] 1. Linux:
+CompTIA Linux+ - Udemy:
+-> /2
+-> /x'
+
+Książka - ???:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /2
+-> /4 str.
+-> /20'
+[ ] 2. PowerShell
+Książka - "PowerShell Scripting in a Month":
+-> /4 str
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /4str.
+-> /20'
+[ ] 3. Network:
+CompTIA Network+:
+-> /2
+-> /20'
+
+Książka - ???:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+-> Ogólnie:
+--> /2
+--> /4 str.
+--> /20'
+[ ] 4. Cloud:
+CompTIA Cloud +:
+-> /2
+-> /x'
+
+Cloud Providers:
+-> /20'
+
+Książka -???:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /2
+-> /4 str
+-> /20'
+[ ] 5. Windows Server:
+Książka:
+-> /4str.
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /4str.
+- -> /20'
+[ ] 6. Windows:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] 7. Containers:
+Docker:
+-> /20'
+
+Kubernetes:
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /20'
+[ ] 8. SCCM - System Center Configuration Manager 
+(MECM - Microsoft Endpoint Configuration Manager):
+P+R:
+-> 3'/20'
+[ ] - -> 4 ------------------------------------------------------------------------------ Gamedev
+[ ] 1.UE5:
+Tanks wars
+-> /x'
+
+Space Invaders
+-> /x'
+
+Pong:
+-> /x'
+
+Sandbox:
+-> /x'
+
+Projekty z githuba:
+-> /x'
+
+P+R:
+-> /20'
+
+Łączny czas:
+-> /20'
+[ ] 7. Containers:
+Docker:
+-> /20'
+
+Kubernetes:
+-> /20'
+
+P+R:
+-> /20'
+
+Łączne czas:
+-> /20'
+[ ] - -> 5 ------------------------------------------------------------------------------ Computer Science
+[ ] 1. Algorytmy:
+-> Codin game:
+--> /20'
+
+-> Spoj:
+--> /20'
+
+-> Codewars
+--> /20'
+
+-> P+R:
+-> /20'
+
+-> Ogólnie:
+--> /20'
+[ ] 2. General IT Knowledge:
+CompTIA A+ - Udemy:
+-> /2
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /2 
+- -> /20'
+[ ] - -> 6 ------------------------------------------------------------------------------ Soft Skills
+[ ] 1. Szukanie pracy:
+Szukanie ofert:
+-> /20'
+
+Przygotowanie CV:
+-> /20'
+
+Portfolio:
+-> /20'
+
+Aplikowanie:
+-> /20'
+
+P+R:
+-> /20'
+
+Inne:
+-> /x'
+
+Łączny czas:
+ - -> /20'
+[ ] 2. Japoński:
+Busuu:
+-> /2
+-> /x' 
+
+Duolingo:
+-> /2
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /2
+-> /20'
+[ ] 3. Angielski:
+P+R:
+-> /20'
+
+Ogólnie:
+-> /20'
+[ ] - -> 7 ------------------------------------------------------------------------------ Versatile Frameworks
+[ ] 1. Python:
+P+R:
+-> /20'
+
+Ogólnie:
+-> /20'
+[ ] 2. .NET(C#):
+P+R:
+-> /20'
+
+Ogólnie:
+-> /20'
+[ ] - -> 8 ------------------------------------------------------------------------------ WSB
+[ ] 1. WSB:
+Bazy danych i Big Data:
+-> /20'
+
+Usługi (...)Chmurze:
+-> /20'
+
+Projekt kierunkowy:
+-> /20'
+
+Architektura systemów komputerowych:
+-> /20'
+
+-> P+R:
+-> /20'
+
+Ogólnie:
+-> /20'
+[ ] - -> 9 ------------------------------------------------------------------------------ Certs
+[ ] 1. CompTIa A+:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] 2. CompTIA Network +:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] 3. CompTIA Linux +:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] - -> 10 ------------------------------------------------------------------------------ Backend
+[ ] x
+[ ] - -> 11 ------------------------------------------------------------------------------ Microsoft Office
+[ ] 1. Excel:
+-> /20'
+
+Word:
+-> /20'
+
+PowerPoint:
+-> /20'
+
+OneNote:
+-> /20'
+
+Outlook:
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] - -> 12 ------------------------------------------------------------------------------ Low-Level Languages
+[ ] 1. C:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] 2. C++:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] - -> 13 ------------------------------------------------------------------------------ Dev Tools
+[ ] 1. Git:
+P+R:
+-> /20'
+[ ] 2. Jira:
+P+R:
+-> /20'
+[ ] 3. Postman?
+[ ] - -> 14 ------------------------------------------------------------------------------ AI & Machine Learning
+[ ] 1. AI Assistants:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] 2. Machine Learning Basics:
+Książka - ???:
+-> /4 str.
+-> /20'
+
+P+R:
+-> /20'
+
+Ogólnie:
+-> /4 str.
+-> /20'
+[ ] - -> 16 ------------------------------------------------------------------------------ Data and Business Intelligence
+[ ] 1. Power BI:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'
+[ ] 2. SQL:
+P+R:
+-> /20'
+
+Ogólnie:
+- -> /20'

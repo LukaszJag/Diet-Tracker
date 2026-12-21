@@ -1,0 +1,17 @@
+I have app that is in java and run on android device
+
+I want to add function from other app here is same screenshots:
+
+add section and button to main windows name:
+Daily stats
+
+after click there will be 5 sections:
+
+General stats
+Learning
+Reading books
+Hobby
+Gaming
+
+Make lists in this 5 sections same like in orginals
+

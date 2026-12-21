@@ -9,6 +9,7 @@ import android.widget.Button;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.daily_stats.DailyStatsActivity;
 import com.lukaszjag.diet_tracker_android.gui.diet.AddProductActivity;
 import com.lukaszjag.diet_tracker_android.gui.diet.GetProductData;
 import com.lukaszjag.diet_tracker_android.gui.diet.day_data_view.DayData;
@@ -29,6 +30,9 @@ public class MainActivity extends AppCompatActivity {
     // Notes
     private Button noteTasksButton;
     private Button notesHistoryButton;
+
+    // Daily stats
+    private Button dailyStatsButton;
 
     // Settings
     private Button settingsButton;
@@ -66,6 +70,9 @@ public class MainActivity extends AppCompatActivity {
         noteTasksButton = findViewById(R.id.noteTaskButtonButton);
         notesHistoryButton = findViewById(R.id.notesHistoryButton);
 
+        // Daily stats
+        dailyStatsButton = findViewById(R.id.dailyStatsButton);
+
         // Settings
         settingsButton = findViewById(R.id.settingsButton);
     }
@@ -92,6 +99,14 @@ public class MainActivity extends AppCompatActivity {
             Intent intent = new Intent(MainActivity.this, NotesHistory.class);
             startActivity(intent);
         });
+
+        // Daily stats
+        if (dailyStatsButton != null) {
+            dailyStatsButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, DailyStatsActivity.class);
+                startActivity(intent);
+            });
+        }
 
         addProductButton.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, AddProductActivity.class);
