@@ -1,0 +1,49 @@
+now focus on Gaming:
+I want to add Games like this:
+number. game name
+time /x'
+
+example:
+
+1. S2
+4"45'/x'
+
+2. CS2
+22'/x'
+
+3. GTAV
+46/x'
+
+so I want to add games with name and time ant it will sum to :
+
+Łączny czas:
+-> /4"
+
+this data will update in General stats in czas grania
+
+
+
+example:
+
+Czas nauki:
+-> 1" + 15' = 1"15'
+Czas hobby:
+-> 
+Ilość przeczytanych stron:
+-> 
+Czas grania:
+-> 1"20' + 10' = 1"30'
+
+
+
+and will pass to:
+
+Nauka - Granie:
+-> 1"15'
+-> 1"30'
+
+Różnica:
+-> -15'
+
+
+

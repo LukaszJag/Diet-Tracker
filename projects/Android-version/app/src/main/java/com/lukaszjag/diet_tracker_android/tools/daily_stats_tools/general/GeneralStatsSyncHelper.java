@@ -8,6 +8,7 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.Learn
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,17 +20,15 @@ public class GeneralStatsSyncHelper {
 
         if (learningTable == null || generalTable == null) return;
 
-        // 1. Update top "Czas nauki:" summary metric
-        int totalLearningMins = learningTable.getTotalMinutes();
+        List<Integer> learningChunks = learningTable.getDisplayTimeChunks();
         LearningMetric czasNauki = generalTable.getCzasNaukiMetric();
         czasNauki.clearLogged();
-        if (totalLearningMins > 0) {
-            czasNauki.addEntry(totalLearningMins);
+        for (int v : learningChunks) {
+            if (v > 0) czasNauki.addEntry(v);
         }
 
-        // 2. Sync matching categories (1..16) and subcategories into General stats -> Nauka
         for (LearningCategory genCat : generalTable.getCategories()) {
-            if (genCat.getNumber() <= 0) continue; // Keep Category 0 (Ogólne) untouched
+            if (genCat.getNumber() <= 0) continue;
 
             LearningCategory matchLearnCat = findMatchingCategory(learningTable, genCat);
             if (matchLearnCat == null) continue;
@@ -41,6 +40,113 @@ public class GeneralStatsSyncHelper {
                 syncSubcategory(matchLearnSub, genSub);
             }
         }
+    }
+
+    public static void syncGamingIntoGeneralStats(
+            LearningExcelTable gamingTable,
+            LearningExcelTable generalTable) {
+
+        if (gamingTable == null || generalTable == null) return;
+
+        List<Integer> gameChunks = gamingTable.getDisplayTimeChunks();
+        LearningMetric czasGrania = generalTable.getCzasGraniaMetric();
+        czasGrania.clearLogged();
+        for (int v : gameChunks) {
+            if (v > 0) czasGrania.addEntry(v);
+        }
+    }
+
+    public static void syncReadingIntoGeneralStats(
+            LearningExcelTable readingTable,
+            LearningExcelTable generalTable) {
+
+        if (readingTable == null || generalTable == null) return;
+
+        List<Integer> pageChunks = readingTable.getDisplayPageChunks();
+        int totalPages = readingTable.getTotalPages();
+
+        LearningMetric czytanieStron = generalTable.getCzytanieStronMetric();
+        czytanieStron.clearLogged();
+        for (int v : pageChunks) {
+            if (v > 0) czytanieStron.addEntry(v);
+        }
+
+        updateOgolneReadingItem(generalTable, totalPages);
+    }
+
+    public static void syncSummaryPagesToOgolne(LearningExcelTable generalTable) {
+        if (generalTable == null) return;
+        int totalPages = generalTable.getCzytanieStronMetric().getLoggedPages();
+        updateOgolneReadingItem(generalTable, totalPages);
+    }
+
+    public static void syncSummaryHobbyToOgolne(LearningExcelTable generalTable) {
+        if (generalTable == null) return;
+        int hobbyMins = generalTable.getCzasHobbyMetric().getLoggedMinutes();
+        LearningSubcategory hobbySub = findOgolneSubcategory(generalTable, "2", "hobby");
+        if (hobbySub == null) return;
+
+        LearningMetric targetMetric = findOrCreateMetric(hobbySub, LearningMetric.MetricType.TIME, "20'");
+        targetMetric.clearLogged();
+        if (hobbyMins > 0) {
+            targetMetric.addEntry(hobbyMins);
+        }
+        int goal = targetMetric.parseGoalValue();
+        if (goal <= 0) goal = 20;
+        hobbySub.setChecked(hobbyMins >= goal);
+    }
+
+    private static void updateOgolneReadingItem(LearningExcelTable generalTable, int totalPages) {
+        LearningSubcategory readingSub = findOgolneSubcategory(generalTable, "1", "czytanie");
+        if (readingSub == null) return;
+
+        LearningMetric targetMetric = findOrCreateMetric(readingSub, LearningMetric.MetricType.PAGES, "20str");
+        targetMetric.setType(LearningMetric.MetricType.PAGES);
+        if (targetMetric.getTarget().isEmpty()) {
+            targetMetric.setTarget("20str");
+        }
+        targetMetric.clearLogged();
+        if (totalPages > 0) {
+            targetMetric.addEntry(totalPages);
+        }
+
+        int goal = targetMetric.parseGoalValue();
+        if (goal <= 0) goal = 20;
+        readingSub.setChecked(totalPages >= goal);
+    }
+
+    private static LearningSubcategory findOgolneSubcategory(
+            LearningExcelTable generalTable, String targetNum, String nameKeyword) {
+        if (generalTable == null) return null;
+
+        for (LearningCategory cat : generalTable.getCategories()) {
+            String catNorm = normalizeName(cat.getName());
+            if (cat.getNumber() == 0 || catNorm.contains("ogóln") || catNorm.contains("ogoln")) {
+                for (LearningSubcategory sub : cat.getSubcategories()) {
+                    String subNorm = normalizeName(sub.getName());
+                    if (targetNum.equals(sub.getNumber().trim()) || subNorm.contains(nameKeyword)) {
+                        return sub;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static LearningMetric findOrCreateMetric(
+            LearningSubcategory sub, LearningMetric.MetricType preferredType, String defaultTarget) {
+        LearningMetric fallback = null;
+        for (LearningActivityRow act : sub.getActivities()) {
+            for (LearningMetric m : act.getMetrics()) {
+                if (m.getType() == preferredType) return m;
+                if (fallback == null) fallback = m;
+            }
+        }
+        if (fallback != null) return fallback;
+
+        LearningMetric created = new LearningMetric(preferredType, defaultTarget);
+        sub.getActivities().add(new LearningActivityRow("", null, Collections.singletonList(created)));
+        return created;
     }
 
     private static void syncSubcategory(LearningSubcategory learnSub, LearningSubcategory genSub) {
@@ -87,7 +193,6 @@ public class GeneralStatsSyncHelper {
                 gm.addEntry(v);
             }
         } else if (countMetricsInGen.size() > 1) {
-            // Multiple COUNT activities (e.g. Japoński: Busuu / Duolingo)
             for (int i = 0; i < countMetricsInGen.size(); i++) {
                 LearningMetric gm = countMetricsInGen.get(i);
                 String genActName = normalizeName(countActivitiesInGen.get(i).getName());
@@ -107,7 +212,6 @@ public class GeneralStatsSyncHelper {
             }
         }
 
-        // Update topic checked state cleanly based on Learning state or target met
         boolean hasTimeMetric = (firstTimeMetric != null);
         boolean timeMet = hasTimeMetric && firstTimeMetric.isTargetMet();
         boolean nonTimeMet = false;

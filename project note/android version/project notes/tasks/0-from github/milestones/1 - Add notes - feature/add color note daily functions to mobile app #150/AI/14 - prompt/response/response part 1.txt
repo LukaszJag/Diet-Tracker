@@ -1,0 +1,1298 @@
+Here is **Part 1 of 2** for the **Hobby** upgrade (complete whole-file scripts, so no patch whitespace errors can occur).
+
+- **Part 1 (below):** `HobbyTemplateProvider.java`, `HobbyStorage.java`, `GeneralStatsSyncHelper.java`, `LearningExcelTable.java`
+- **Part 2 (reply `next`):** `LearningExcelAdapter.java`, `DailyStatsActivity.java`, `DailyStatsToolsTest.java`
+
+Save this as **`upgrade_hobby_part1.ps1`** in:
+`F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\upgrade_hobby_part1.ps1`
+
+```powershell
+# ==============================================================================
+# upgrade_hobby_part1.ps1
+# Run from:
+#   F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current
+# ==============================================================================
+
+$ErrorActionPreference = "Stop"
+
+function Join-MultiPath {
+    param(
+        [Parameter(Mandatory = $true)][string]$Base,
+        [Parameter(Mandatory = $true)][string[]]$Parts
+    )
+    $result = $Base
+    foreach ($part in $Parts) {
+        $result = Join-Path $result $part
+    }
+    return $result
+}
+
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Decode-UnicodePlaceholders {
+    param([string]$Text)
+    return [System.Text.RegularExpressions.Regex]::Replace(
+        $Text,
+        '\{\{u([0-9A-Fa-f]{4})\}\}',
+        { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) }
+    )
+}
+
+function Write-Utf8File {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string]$Content
+    )
+    $parentDir = Split-Path -Parent $FilePath
+    if (-not (Test-Path $parentDir)) {
+        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+    }
+    $decoded = Decode-UnicodePlaceholders -Text $Content
+    [System.IO.File]::WriteAllText($FilePath, $decoded, $Utf8NoBom)
+    Write-Host "[WRITE] $FilePath" -ForegroundColor Green
+}
+
+function Backup-IfExists {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourceFile,
+        [Parameter(Mandatory = $true)][string]$AppRoot,
+        [Parameter(Mandatory = $true)][string]$BackupRoot
+    )
+    if (Test-Path $SourceFile) {
+        $rel = $SourceFile.Substring($AppRoot.Length).TrimStart('\', '/')
+        $dest = Join-Path $BackupRoot $rel
+        $destDir = Split-Path -Parent $dest
+        if (-not (Test-Path $destDir)) {
+            New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+        }
+        Copy-Item -Path $SourceFile -Destination $dest -Force
+    }
+}
+
+$ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+$ResolvedCandidate = Resolve-Path (Join-MultiPath $ScriptDir @("..", "..", "app")) -ErrorAction SilentlyContinue
+$FallbackAppRoot = "F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\app"
+
+if ($ResolvedCandidate -and (Test-Path (Join-MultiPath $ResolvedCandidate.Path @("src", "main", "AndroidManifest.xml")))) {
+    $AppRoot = $ResolvedCandidate.Path
+} elseif (Test-Path (Join-MultiPath $FallbackAppRoot @("src", "main", "AndroidManifest.xml"))) {
+    $AppRoot = $FallbackAppRoot
+} else {
+    throw "Could not locate Android app root directory."
+}
+
+$ToolsPkgDir    = Join-MultiPath $AppRoot @("src", "main", "java", "com", "lukaszjag", "diet_tracker_android", "tools", "daily_stats_tools")
+$LearningPkgDir = Join-Path $ToolsPkgDir "learning"
+$GeneralPkgDir  = Join-Path $ToolsPkgDir "general"
+$HobbyPkgDir    = Join-Path $ToolsPkgDir "hobby"
+
+$HobbyTempPath  = Join-Path $HobbyPkgDir "HobbyTemplateProvider.java"
+$HobbyStorPath  = Join-Path $HobbyPkgDir "HobbyStorage.java"
+$SyncHelperPath = Join-Path $GeneralPkgDir "GeneralStatsSyncHelper.java"
+$TablePath      = Join-Path $LearningPkgDir "LearningExcelTable.java"
+
+Write-Host "Using App Root: $AppRoot" -ForegroundColor Cyan
+
+$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$BackupDir = Join-MultiPath $ScriptDir @("backups", "hobby_part1_$Timestamp")
+New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+foreach ($f in @($HobbyTempPath, $HobbyStorPath, $SyncHelperPath, $TablePath)) {
+    Backup-IfExists -SourceFile $f -AppRoot $AppRoot -BackupRoot $BackupDir
+}
+Write-Host "[BACKUP] Created backup at $BackupDir" -ForegroundColor Yellow
+
+# ==============================================================================
+# 1. HobbyTemplateProvider.java (7 categories/topics matching Excel + ColorNote)
+# ==============================================================================
+Write-Utf8File -FilePath $HobbyTempPath -Content @'
+package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.hobby;
+
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+public class HobbyTemplateProvider {
+
+    private static LearningActivityRow act(String name) {
+        return new LearningActivityRow(
+                name,
+                null,
+                Collections.singletonList(new LearningMetric(LearningMetric.MetricType.TIME, "20'"))
+        );
+    }
+
+    private static LearningCategory hobbyCat(int num, String name, String bgHex, LearningActivityRow... acts) {
+        LearningSubcategory sub = new LearningSubcategory(String.valueOf(num), name, Arrays.asList(acts));
+        return new LearningCategory(num, num + " - " + name, bgHex, false, Collections.singletonList(sub));
+    }
+
+    public static LearningExcelTable buildDefaultHobbyTable() {
+        List<LearningCategory> categories = new ArrayList<>();
+
+        categories.add(hobbyCat(1, "Rysowanie i kolorowanie", "#3465A4",
+                act("Ksi{{u0105}}{{u017C}}ka - \"Szko{{u0142}}a rysowania - (...)\" Natalia Berlik"),
+                act("Rysowanie"),
+                act("Kolorowanie - Mythomorphia - Kerby Rosanes")
+        ));
+
+        categories.add(hobbyCat(2, "Modelowanie 3D - Blender", "#5BB52E",
+                act("Tutorial {{u2013}} youtube"),
+                act("W{{u0142}}asne projekty"),
+                act("Research")
+        ));
+
+        categories.add(hobbyCat(3, "Muzyka", "#F57900",
+                act("Bas"),
+                act("Pianino")
+        ));
+
+        categories.add(hobbyCat(4, "Szachy", "#5BB52E",
+                act("Granie z komputerem"),
+                act("Granie z Graczem")
+        ));
+
+        categories.add(hobbyCat(5, "Drony", "#B5B5B5",
+                act("Symulator"),
+                act("Latanie dronem - kominiarska/stadion/dom/bzb/na dworze sam"),
+                act("Research/konfiguracja/naprawa itp.")
+        ));
+
+        categories.add(hobbyCat(6, "Kostka Rubika", "#F5E400",
+                act("Metoda LBL"),
+                act("Research")
+        ));
+
+        categories.add(hobbyCat(7, "Motoryzacja", "#3465A4",
+                act("Youtube"),
+                act("Research")
+        ));
+
+        LearningExcelTable table = new LearningExcelTable(categories, "");
+        table.setHobbyMode(true);
+        table.setTopBannerText(LearningExcelTable.DEFAULT_HOBBY_TOP_BANNER);
+        table.setTopTotalLabel("{{u0141}}{{u0105}}czny czas:");
+        table.setTopTotalTarget(LearningExcelTable.DEFAULT_HOBBY_TOTAL_TARGET);
+        return table;
+    }
+}
+'@
+
+# ==============================================================================
+# 2. HobbyStorage.java
+# ==============================================================================
+Write-Utf8File -FilePath $HobbyStorPath -Content @'
+package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.hobby;
+
+import android.content.Context;
+import android.util.Log;
+
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.ColorNoteParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsTemplateProvider;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class HobbyStorage {
+
+    private static final String TAG = "HobbyStorage";
+    private static final String DIR_NAME = "daily_stats/hobby_excel";
+    private static final String TEMPLATE_DIR = "daily_stats/templates";
+    private static final String TEMPLATE_FILE = "hobby_excel_template.json";
+    private static final Pattern NUMBERED_HOBBY_PATTERN = Pattern.compile("^(\\d+)\\.\\s*(.+)$");
+    private static final String[] PALETTE = new String[]{
+            "#3465A4", "#5BB52E", "#F57900", "#5BB52E", "#B5B5B5", "#F5E400", "#3465A4"
+    };
+
+    private static File getDayFile(Context context, String sqlDate) {
+        File dir = new File(context.getFilesDir(), DIR_NAME);
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, sqlDate + ".json");
+    }
+
+    private static File getTemplateFile(Context context) {
+        File dir = new File(context.getFilesDir(), TEMPLATE_DIR);
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, TEMPLATE_FILE);
+    }
+
+    public static boolean hasSavedDay(Context context, String sqlDate) {
+        return getDayFile(context, sqlDate).exists();
+    }
+
+    public static LearningExcelTable loadTable(Context context, String sqlDate) {
+        File file = getDayFile(context, sqlDate);
+        if (file.exists()) {
+            LearningExcelTable loaded = readTable(file);
+            if (loaded != null && !loaded.getCategories().isEmpty()) {
+                loaded.setHobbyMode(true);
+                return loaded;
+            }
+        }
+        LearningExcelTable fresh = loadTemplate(context).copyBlank();
+        fresh.setHobbyMode(true);
+        return fresh;
+    }
+
+    public static void saveTable(Context context, String sqlDate, LearningExcelTable table) {
+        if (table == null) return;
+        table.setHobbyMode(true);
+        writeTable(getDayFile(context, sqlDate), table);
+    }
+
+    public static LearningExcelTable loadTemplate(Context context) {
+        File tFile = getTemplateFile(context);
+        if (tFile.exists()) {
+            LearningExcelTable loaded = readTable(tFile);
+            if (loaded != null && !loaded.getCategories().isEmpty()) {
+                loaded.setHobbyMode(true);
+                return loaded;
+            }
+        }
+        return HobbyTemplateProvider.buildDefaultHobbyTable();
+    }
+
+    public static void saveAsTemplate(Context context, LearningExcelTable currentTable) {
+        if (currentTable == null) return;
+        LearningExcelTable blank = currentTable.copyBlank();
+        blank.setHobbyMode(true);
+        writeTable(getTemplateFile(context), blank);
+    }
+
+    public static LearningExcelTable resetDayToTemplate(Context context, String sqlDate) {
+        File file = getDayFile(context, sqlDate);
+        if (file.exists()) {
+            file.delete();
+        }
+        LearningExcelTable fresh = loadTemplate(context).copyBlank();
+        fresh.setHobbyMode(true);
+        return fresh;
+    }
+
+    public static void resetCustomTemplateToDefault(Context context) {
+        File tFile = getTemplateFile(context);
+        if (tFile.exists()) {
+            tFile.delete();
+        }
+    }
+
+    public static LearningExcelTable importFromColorNoteText(String rawText) {
+        LearningExcelTable table = new LearningExcelTable();
+        table.setHobbyMode(true);
+        table.setTopBannerText(LearningExcelTable.DEFAULT_HOBBY_TOP_BANNER);
+        table.setTopTotalLabel("{{u0141}}{{u0105}}czny czas:");
+        table.setTopTotalTarget(LearningExcelTable.DEFAULT_HOBBY_TOTAL_TARGET);
+
+        List<DailyStatItem> items = ColorNoteParser.parse(rawText);
+        int autoNum = 1;
+        for (DailyStatItem item : items) {
+            if (item.isPureSeparatorLine() || item.isSummaryOrHeaderBlock()) continue;
+            String trimmed = item.getText().trim();
+            if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("Hobby")) continue;
+
+            String[] lines = trimmed.split("\n", -1);
+            String first = lines[0].trim();
+            if (first.endsWith(":")) first = first.substring(0, first.length() - 1).trim();
+
+            String num = String.valueOf(autoNum);
+            String hobbyName = first;
+            Matcher m = NUMBERED_HOBBY_PATTERN.matcher(first);
+            if (m.matches()) {
+                num = m.group(1);
+                hobbyName = m.group(2).trim();
+            }
+
+            List<LearningActivityRow> activities = new ArrayList<>();
+            String pendingActName = "";
+            for (int i = 1; i < lines.length; i++) {
+                String ln = lines[i].trim();
+                if (ln.isEmpty()) continue;
+                if (ln.contains("Og{{u00F3}}lnie")) break;
+                if (ln.startsWith("->") || ln.startsWith("-->")) {
+                    String target = "20'";
+                    int slashIdx = ln.indexOf('/');
+                    if (slashIdx >= 0 && slashIdx + 1 < ln.length()) {
+                        target = ln.substring(slashIdx + 1).trim();
+                    }
+                    LearningMetric metric = new LearningMetric(LearningMetric.MetricType.TIME, target);
+                    int mins = StatsDurationParser.parseDurationMinutes(ln);
+                    if (mins > 0) metric.addEntry(mins);
+                    activities.add(new LearningActivityRow(pendingActName, null, Collections.singletonList(metric)));
+                    pendingActName = "";
+                } else {
+                    pendingActName = ln.endsWith(":") ? ln.substring(0, ln.length() - 1).trim() : ln;
+                }
+            }
+            if (activities.isEmpty()) {
+                activities.add(new LearningActivityRow("", null,
+                        Collections.singletonList(new LearningMetric(LearningMetric.MetricType.TIME, "20'"))));
+            }
+
+            int numInt;
+            try { numInt = Integer.parseInt(num); } catch (Exception e) { numInt = autoNum; }
+            String hex = PALETTE[(Math.max(1, numInt) - 1) % PALETTE.length];
+
+            LearningSubcategory sub = new LearningSubcategory(num, hobbyName, activities);
+            sub.setChecked(item.isChecked());
+            table.getCategories().add(new LearningCategory(numInt, num + " - " + hobbyName, hex, false, Collections.singletonList(sub)));
+            autoNum++;
+        }
+        return table;
+    }
+
+    public static String exportReadableText(String sqlDate, LearningExcelTable table) {
+        if (table == null) return "";
+        StringBuilder sb = new StringBuilder();
+        sb.append("[ ] ").append(table.getTopBannerText()).append("\n");
+        sb.append("[ ] ").append(DailyStatsTemplateProvider.formatSqlDateToShort(sqlDate)).append("\n");
+        String expr = table.getFormattedTimeExpression();
+        String tgt = table.getTopTotalTarget();
+        sb.append("[ ] ").append(table.getTopTotalLabel()).append("\n-> ")
+          .append(expr).append(tgt.isEmpty() ? "" : "/" + tgt).append("\n");
+
+        for (LearningCategory cat : table.getCategories()) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                sb.append(sub.isChecked() ? "[V] " : "[ ] ")
+                  .append(sub.getNumber()).append(". ").append(sub.getName()).append(":\n");
+                for (LearningActivityRow act : sub.getActivities()) {
+                    if (!act.getName().trim().isEmpty()) {
+                        sb.append(act.getName()).append(":\n");
+                    }
+                    for (LearningMetric m : act.getMetrics()) {
+                        sb.append("-> ").append(m.getDisplayText()).append("\n");
+                    }
+                }
+                int mins = sub.getTotalMinutes();
+                if (mins > 0) {
+                    sb.append("-> ").append(sub.getOgolneLabel()).append("\n--> ")
+                      .append(StatsDurationParser.formatMinutes(mins)).append("/20'\n");
+                }
+            }
+        }
+        if (!table.getComment().trim().isEmpty()) {
+            sb.append("[ ] ").append(table.getKomentarzLabel()).append(":\n-> ").append(table.getComment().trim()).append("\n");
+        }
+        return sb.toString().trim();
+    }
+
+    private static LearningExcelTable readTable(File file) {
+        try (FileInputStream fis = new FileInputStream(file);
+             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int len;
+            while ((len = fis.read(buf)) != -1) {
+                baos.write(buf, 0, len);
+            }
+            String json = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+            return LearningExcelTable.fromJsonObject(new JSONObject(json));
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to read Hobby table: " + file.getName(), e);
+            return null;
+        }
+    }
+
+    private static void writeTable(File file, LearningExcelTable table) {
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            fos.write(table.toJsonObject().toString(2).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to write Hobby table: " + file.getName(), e);
+        }
+    }
+}
+'@
+
+# ==============================================================================
+# 3. GeneralStatsSyncHelper.java (Adds syncHobbyIntoGeneralStats)
+# ==============================================================================
+Write-Utf8File -FilePath $SyncHelperPath -Content @'
+package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general;
+
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+public class GeneralStatsSyncHelper {
+
+    public static void syncLearningIntoGeneralStats(
+            LearningExcelTable learningTable,
+            LearningExcelTable generalTable) {
+
+        if (learningTable == null || generalTable == null) return;
+
+        List<Integer> learningChunks = learningTable.getDisplayTimeChunks();
+        LearningMetric czasNauki = generalTable.getCzasNaukiMetric();
+        czasNauki.clearLogged();
+        for (int v : learningChunks) {
+            if (v > 0) czasNauki.addEntry(v);
+        }
+
+        for (LearningCategory genCat : generalTable.getCategories()) {
+            if (genCat.getNumber() <= 0) continue;
+
+            LearningCategory matchLearnCat = findMatchingCategory(learningTable, genCat);
+            if (matchLearnCat == null) continue;
+
+            for (LearningSubcategory genSub : genCat.getSubcategories()) {
+                LearningSubcategory matchLearnSub = findMatchingSubcategory(matchLearnCat, genSub);
+                if (matchLearnSub == null) continue;
+
+                syncSubcategory(matchLearnSub, genSub);
+            }
+        }
+    }
+
+    public static void syncGamingIntoGeneralStats(
+            LearningExcelTable gamingTable,
+            LearningExcelTable generalTable) {
+
+        if (gamingTable == null || generalTable == null) return;
+
+        List<Integer> gameChunks = gamingTable.getDisplayTimeChunks();
+        LearningMetric czasGrania = generalTable.getCzasGraniaMetric();
+        czasGrania.clearLogged();
+        for (int v : gameChunks) {
+            if (v > 0) czasGrania.addEntry(v);
+        }
+    }
+
+    public static void syncReadingIntoGeneralStats(
+            LearningExcelTable readingTable,
+            LearningExcelTable generalTable) {
+
+        if (readingTable == null || generalTable == null) return;
+
+        List<Integer> pageChunks = readingTable.getDisplayPageChunks();
+        int totalPages = readingTable.getTotalPages();
+
+        LearningMetric czytanieStron = generalTable.getCzytanieStronMetric();
+        czytanieStron.clearLogged();
+        for (int v : pageChunks) {
+            if (v > 0) czytanieStron.addEntry(v);
+        }
+
+        updateOgolneReadingItem(generalTable, totalPages);
+    }
+
+    public static void syncHobbyIntoGeneralStats(
+            LearningExcelTable hobbyTable,
+            LearningExcelTable generalTable) {
+
+        if (hobbyTable == null || generalTable == null) return;
+
+        List<Integer> hobbyChunks = hobbyTable.getDisplayTimeChunks();
+        int totalHobbyMins = hobbyTable.getTotalMinutes();
+
+        LearningMetric czasHobby = generalTable.getCzasHobbyMetric();
+        czasHobby.clearLogged();
+        for (int v : hobbyChunks) {
+            if (v > 0) czasHobby.addEntry(v);
+        }
+
+        updateOgolneHobbyItem(generalTable, totalHobbyMins);
+    }
+
+    public static void syncSummaryPagesToOgolne(LearningExcelTable generalTable) {
+        if (generalTable == null) return;
+        int totalPages = generalTable.getCzytanieStronMetric().getLoggedPages();
+        updateOgolneReadingItem(generalTable, totalPages);
+    }
+
+    public static void syncSummaryHobbyToOgolne(LearningExcelTable generalTable) {
+        if (generalTable == null) return;
+        int hobbyMins = generalTable.getCzasHobbyMetric().getLoggedMinutes();
+        updateOgolneHobbyItem(generalTable, hobbyMins);
+    }
+
+    private static void updateOgolneReadingItem(LearningExcelTable generalTable, int totalPages) {
+        LearningSubcategory readingSub = findOgolneSubcategory(generalTable, "1", "czytanie");
+        if (readingSub == null) return;
+
+        LearningMetric targetMetric = findOrCreateMetric(readingSub, LearningMetric.MetricType.PAGES, "20str");
+        targetMetric.setType(LearningMetric.MetricType.PAGES);
+        if (targetMetric.getTarget().isEmpty()) {
+            targetMetric.setTarget("20str");
+        }
+        targetMetric.clearLogged();
+        if (totalPages > 0) {
+            targetMetric.addEntry(totalPages);
+        }
+
+        int goal = targetMetric.parseGoalValue();
+        if (goal <= 0) goal = 20;
+        readingSub.setChecked(totalPages >= goal);
+    }
+
+    private static void updateOgolneHobbyItem(LearningExcelTable generalTable, int hobbyMins) {
+        LearningSubcategory hobbySub = findOgolneSubcategory(generalTable, "2", "hobby");
+        if (hobbySub == null) return;
+
+        LearningMetric targetMetric = findOrCreateMetric(hobbySub, LearningMetric.MetricType.TIME, "20'");
+        targetMetric.setType(LearningMetric.MetricType.TIME);
+        if (targetMetric.getTarget().isEmpty()) {
+            targetMetric.setTarget("20'");
+        }
+        targetMetric.clearLogged();
+        if (hobbyMins > 0) {
+            targetMetric.addEntry(hobbyMins);
+        }
+
+        int goal = targetMetric.parseGoalValue();
+        if (goal <= 0) goal = 20;
+        hobbySub.setChecked(hobbyMins >= goal);
+    }
+
+    private static LearningSubcategory findOgolneSubcategory(
+            LearningExcelTable generalTable, String targetNum, String nameKeyword) {
+        if (generalTable == null) return null;
+
+        for (LearningCategory cat : generalTable.getCategories()) {
+            String catNorm = normalizeName(cat.getName());
+            if (cat.getNumber() == 0 || catNorm.contains("og{{u00F3}}ln") || catNorm.contains("ogoln")) {
+                for (LearningSubcategory sub : cat.getSubcategories()) {
+                    String subNorm = normalizeName(sub.getName());
+                    if (targetNum.equals(sub.getNumber().trim()) || subNorm.contains(nameKeyword)) {
+                        return sub;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static LearningMetric findOrCreateMetric(
+            LearningSubcategory sub, LearningMetric.MetricType preferredType, String defaultTarget) {
+        LearningMetric fallback = null;
+        for (LearningActivityRow act : sub.getActivities()) {
+            for (LearningMetric m : act.getMetrics()) {
+                if (m.getType() == preferredType) return m;
+                if (fallback == null) fallback = m;
+            }
+        }
+        if (fallback != null) return fallback;
+
+        LearningMetric created = new LearningMetric(preferredType, defaultTarget);
+        sub.getActivities().add(new LearningActivityRow("", null, Collections.singletonList(created)));
+        return created;
+    }
+
+    private static void syncSubcategory(LearningSubcategory learnSub, LearningSubcategory genSub) {
+        List<Integer> timeChunks = collectMetricChunks(learnSub, LearningMetric.MetricType.TIME);
+        List<Integer> pageChunks = collectMetricChunks(learnSub, LearningMetric.MetricType.PAGES);
+
+        LearningMetric firstTimeMetric = null;
+        LearningMetric firstPageMetric = null;
+        List<LearningMetric> countMetricsInGen = new ArrayList<>();
+        List<LearningActivityRow> countActivitiesInGen = new ArrayList<>();
+
+        for (LearningActivityRow act : genSub.getActivities()) {
+            for (LearningMetric gm : act.getMetrics()) {
+                if (gm.getType() == LearningMetric.MetricType.TIME && firstTimeMetric == null) {
+                    firstTimeMetric = gm;
+                } else if (gm.getType() == LearningMetric.MetricType.PAGES && firstPageMetric == null) {
+                    firstPageMetric = gm;
+                } else if (gm.getType() == LearningMetric.MetricType.COUNT) {
+                    countMetricsInGen.add(gm);
+                    countActivitiesInGen.add(act);
+                }
+            }
+        }
+
+        if (firstTimeMetric != null) {
+            firstTimeMetric.clearLogged();
+            for (int v : timeChunks) {
+                firstTimeMetric.addEntry(v);
+            }
+        }
+
+        if (firstPageMetric != null) {
+            firstPageMetric.clearLogged();
+            for (int v : pageChunks) {
+                firstPageMetric.addEntry(v);
+            }
+        }
+
+        if (countMetricsInGen.size() == 1) {
+            List<Integer> countChunks = collectMetricChunks(learnSub, LearningMetric.MetricType.COUNT);
+            LearningMetric gm = countMetricsInGen.get(0);
+            gm.clearLogged();
+            for (int v : countChunks) {
+                gm.addEntry(v);
+            }
+        } else if (countMetricsInGen.size() > 1) {
+            for (int i = 0; i < countMetricsInGen.size(); i++) {
+                LearningMetric gm = countMetricsInGen.get(i);
+                String genActName = normalizeName(countActivitiesInGen.get(i).getName());
+                gm.clearLogged();
+                for (LearningActivityRow lAct : learnSub.getActivities()) {
+                    String lName = normalizeName(lAct.getName());
+                    if (!genActName.isEmpty() && !lName.isEmpty()
+                            && (lName.contains(genActName) || genActName.contains(lName)
+                            || (genActName.startsWith("busu") && lName.startsWith("busu")))) {
+                        for (LearningMetric lm : lAct.getMetrics()) {
+                            if (lm.getType() == LearningMetric.MetricType.COUNT) {
+                                addChunksFromMetric(lm, gm);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        boolean hasTimeMetric = (firstTimeMetric != null);
+        boolean timeMet = hasTimeMetric && firstTimeMetric.isTargetMet();
+        boolean nonTimeMet = false;
+        if (!hasTimeMetric) {
+            for (LearningActivityRow act : genSub.getActivities()) {
+                for (LearningMetric gm : act.getMetrics()) {
+                    if (gm.isTargetMet()) {
+                        nonTimeMet = true;
+                        break;
+                    }
+                }
+            }
+        }
+        genSub.setChecked(learnSub.isChecked() || timeMet || nonTimeMet);
+    }
+
+    private static List<Integer> collectMetricChunks(LearningSubcategory sub, LearningMetric.MetricType type) {
+        List<Integer> chunks = new ArrayList<>();
+        for (LearningActivityRow act : sub.getActivities()) {
+            for (LearningMetric m : act.getMetrics()) {
+                if (m.getType() != type) continue;
+                if (!m.getEntries().isEmpty()) {
+                    for (int val : m.getEntries()) {
+                        if (val > 0) chunks.add(val);
+                    }
+                } else if (m.getCustomText() != null && !m.getCustomText().trim().isEmpty()) {
+                    int parsed;
+                    if (type == LearningMetric.MetricType.TIME) {
+                        parsed = m.getLoggedMinutes();
+                    } else if (type == LearningMetric.MetricType.PAGES) {
+                        parsed = m.getLoggedPages();
+                    } else {
+                        parsed = StatsDurationParser.parsePagesNumerator(m.getCustomText());
+                    }
+                    if (parsed > 0) chunks.add(parsed);
+                }
+            }
+        }
+        return chunks;
+    }
+
+    private static void addChunksFromMetric(LearningMetric src, LearningMetric dest) {
+        if (!src.getEntries().isEmpty()) {
+            for (int v : src.getEntries()) {
+                if (v > 0) dest.addEntry(v);
+            }
+        } else if (src.getCustomText() != null && !src.getCustomText().trim().isEmpty()) {
+            int parsed = StatsDurationParser.parsePagesNumerator(src.getCustomText());
+            if (parsed > 0) dest.addEntry(parsed);
+        }
+    }
+
+    private static LearningCategory findMatchingCategory(LearningExcelTable learningTable, LearningCategory genCat) {
+        for (LearningCategory lc : learningTable.getCategories()) {
+            if (lc.getNumber() == genCat.getNumber()) {
+                return lc;
+            }
+        }
+        String genNorm = normalizeName(genCat.getName().replaceFirst("^\\d+\\s*[-\\u2013]\\s*", ""));
+        for (LearningCategory lc : learningTable.getCategories()) {
+            String lNorm = normalizeName(lc.getName().replaceFirst("^\\d+\\s*[-\\u2013]\\s*", ""));
+            if (!genNorm.isEmpty() && genNorm.equals(lNorm)) {
+                return lc;
+            }
+        }
+        return null;
+    }
+
+    private static LearningSubcategory findMatchingSubcategory(LearningCategory learnCat, LearningSubcategory genSub) {
+        for (LearningSubcategory ls : learnCat.getSubcategories()) {
+            if (!genSub.getNumber().trim().isEmpty()
+                    && genSub.getNumber().trim().equalsIgnoreCase(ls.getNumber().trim())) {
+                return ls;
+            }
+        }
+        String genNorm = normalizeName(genSub.getName());
+        if (!genNorm.isEmpty()) {
+            for (LearningSubcategory ls : learnCat.getSubcategories()) {
+                if (genNorm.equals(normalizeName(ls.getName()))) {
+                    return ls;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeName(String raw) {
+        if (raw == null) return "";
+        return raw.trim()
+                .replace('\u2013', '-')
+                .replace('\u2014', '-')
+                .replaceAll("[^\\p{L}\\p{Nd}]+", "")
+                .toLowerCase(Locale.ROOT);
+    }
+}
+'@
+
+# ==============================================================================
+# 4. LearningExcelTable.java (Complete file adding hobbyMode)
+# ==============================================================================
+Write-Utf8File -FilePath $TablePath -Content @'
+package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning;
+
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class LearningExcelTable {
+    public static final String DEFAULT_TOP_BANNER = "Nauka - G{{u0142}}{{u00F3}}wne";
+    public static final String DEFAULT_GENERAL_TOP_BANNER = "Statystyki";
+    public static final String DEFAULT_GAMING_TOP_BANNER = "Granie";
+    public static final String DEFAULT_READING_TOP_BANNER = "Czytanie ksi{{u0105}}{{u017C}}ek";
+    public static final String DEFAULT_HOBBY_TOP_BANNER = "Hobby";
+    public static final String DEFAULT_TOP_TOTAL_LABEL = "{{u0141}}{{u0105}}czny czas:";
+    public static final String DEFAULT_TOP_TOTAL_TARGET = "3\"";
+    public static final String DEFAULT_GAMING_TOTAL_TARGET = "4\"";
+    public static final String DEFAULT_READING_TOTAL_TARGET = "20";
+    public static final String DEFAULT_HOBBY_TOTAL_TARGET = "20'";
+    public static final String DEFAULT_SUMA_LABEL = "Suma";
+    public static final String DEFAULT_KOMENTARZ_LABEL = "Komentarz";
+
+    public static final String DEFAULT_CZAS_NAUKI_LABEL = "Czas nauki:";
+    public static final String DEFAULT_CZAS_HOBBY_LABEL = "Czas hobby:";
+    public static final String DEFAULT_CZYTANIE_STRON_LABEL = "Ilo{{u015B}}{{u0107}} przeczytanych stron:";
+    public static final String DEFAULT_CZAS_GRANIA_LABEL = "Czas grania:";
+    public static final String DEFAULT_NAUKA_GRANIE_LABEL = "Nauka - Granie:";
+    public static final String DEFAULT_ROZNICA_LABEL = "R{{u00F3}}{{u017C}}nica:";
+    public static final String DEFAULT_NAUKA_SECTION_LABEL = "Nauka";
+
+    private boolean generalStatsMode = false;
+    private boolean gamingMode = false;
+    private boolean readingMode = false;
+    private boolean hobbyMode = false;
+
+    private final List<LearningCategory> categories = new ArrayList<>();
+    private String comment = "";
+
+    private String topBannerText = DEFAULT_TOP_BANNER;
+    private String topDateOverride = "";
+    private String topTotalLabel = DEFAULT_TOP_TOTAL_LABEL;
+    private String topTotalTarget = DEFAULT_TOP_TOTAL_TARGET;
+    private String sumaLabel = DEFAULT_SUMA_LABEL;
+    private String komentarzLabel = DEFAULT_KOMENTARZ_LABEL;
+
+    private LearningMetric czasNaukiMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+    private LearningMetric czasHobbyMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+    private LearningMetric czytanieStronMetric = new LearningMetric(LearningMetric.MetricType.PAGES, "");
+    private LearningMetric czasGraniaMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+
+    private String czasNaukiLabel = DEFAULT_CZAS_NAUKI_LABEL;
+    private String czasHobbyLabel = DEFAULT_CZAS_HOBBY_LABEL;
+    private String czytanieStronLabel = DEFAULT_CZYTANIE_STRON_LABEL;
+    private String czasGraniaLabel = DEFAULT_CZAS_GRANIA_LABEL;
+    private String naukaGranieLabel = DEFAULT_NAUKA_GRANIE_LABEL;
+    private String roznicaLabel = DEFAULT_ROZNICA_LABEL;
+    private String naukaSectionLabel = DEFAULT_NAUKA_SECTION_LABEL;
+
+    public LearningExcelTable() {}
+
+    public LearningExcelTable(List<LearningCategory> categories, String comment) {
+        if (categories != null) {
+            this.categories.addAll(categories);
+        }
+        this.comment = comment != null ? comment : "";
+    }
+
+    public boolean isGeneralStatsMode() { return generalStatsMode; }
+    public void setGeneralStatsMode(boolean generalStatsMode) { this.generalStatsMode = generalStatsMode; }
+    public boolean isGamingMode() { return gamingMode; }
+
+    public void setGamingMode(boolean gamingMode) {
+        this.gamingMode = gamingMode;
+        if (gamingMode && (DEFAULT_TOP_BANNER.equals(topBannerText) || DEFAULT_GENERAL_TOP_BANNER.equals(topBannerText))) {
+            this.topBannerText = DEFAULT_GAMING_TOP_BANNER;
+        }
+        if (gamingMode && DEFAULT_TOP_TOTAL_TARGET.equals(topTotalTarget)) {
+            this.topTotalTarget = DEFAULT_GAMING_TOTAL_TARGET;
+        }
+    }
+
+    public boolean isReadingMode() { return readingMode; }
+
+    public void setReadingMode(boolean readingMode) {
+        this.readingMode = readingMode;
+        if (readingMode && (DEFAULT_TOP_BANNER.equals(topBannerText) || DEFAULT_GENERAL_TOP_BANNER.equals(topBannerText))) {
+            this.topBannerText = DEFAULT_READING_TOP_BANNER;
+        }
+        if (readingMode && DEFAULT_TOP_TOTAL_LABEL.equals(topTotalLabel)) {
+            this.topTotalLabel = "{{u0141}}{{u0105}}czna ilo{{u015B}}{{u0107}} stron:";
+        }
+        if (readingMode && DEFAULT_TOP_TOTAL_TARGET.equals(topTotalTarget)) {
+            this.topTotalTarget = DEFAULT_READING_TOTAL_TARGET;
+        }
+    }
+
+    public boolean isHobbyMode() { return hobbyMode; }
+
+    public void setHobbyMode(boolean hobbyMode) {
+        this.hobbyMode = hobbyMode;
+        if (hobbyMode && (DEFAULT_TOP_BANNER.equals(topBannerText) || DEFAULT_GENERAL_TOP_BANNER.equals(topBannerText))) {
+            this.topBannerText = DEFAULT_HOBBY_TOP_BANNER;
+        }
+        if (hobbyMode && DEFAULT_TOP_TOTAL_TARGET.equals(topTotalTarget)) {
+            this.topTotalTarget = DEFAULT_HOBBY_TOTAL_TARGET;
+        }
+    }
+
+    public List<LearningCategory> getCategories() { return categories; }
+    public String getComment() { return comment; }
+    public void setComment(String comment) { this.comment = comment != null ? comment : ""; }
+
+    public String getTopBannerText() {
+        if (topBannerText != null && !topBannerText.trim().isEmpty()) return topBannerText;
+        if (gamingMode) return DEFAULT_GAMING_TOP_BANNER;
+        if (readingMode) return DEFAULT_READING_TOP_BANNER;
+        if (hobbyMode) return DEFAULT_HOBBY_TOP_BANNER;
+        return generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER;
+    }
+
+    public void setTopBannerText(String topBannerText) {
+        String fallback = gamingMode ? DEFAULT_GAMING_TOP_BANNER
+                : (readingMode ? DEFAULT_READING_TOP_BANNER
+                : (hobbyMode ? DEFAULT_HOBBY_TOP_BANNER
+                : (generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER)));
+        this.topBannerText = (topBannerText != null && !topBannerText.trim().isEmpty()) ? topBannerText : fallback;
+    }
+
+    public String getTopDateOverride() { return topDateOverride != null ? topDateOverride : ""; }
+    public void setTopDateOverride(String topDateOverride) { this.topDateOverride = topDateOverride != null ? topDateOverride.trim() : ""; }
+    public String getTopTotalLabel() { return (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL; }
+    public void setTopTotalLabel(String topTotalLabel) { this.topTotalLabel = (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL; }
+
+    public String getTopTotalTarget() {
+        if (topTotalTarget != null) return topTotalTarget;
+        if (readingMode) return DEFAULT_READING_TOTAL_TARGET;
+        if (hobbyMode) return DEFAULT_HOBBY_TOTAL_TARGET;
+        return gamingMode ? DEFAULT_GAMING_TOTAL_TARGET : DEFAULT_TOP_TOTAL_TARGET;
+    }
+
+    public void setTopTotalTarget(String topTotalTarget) { this.topTotalTarget = topTotalTarget != null ? topTotalTarget.trim() : ""; }
+    public String getSumaLabel() { return (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL; }
+    public void setSumaLabel(String sumaLabel) { this.sumaLabel = (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL; }
+    public String getKomentarzLabel() { return (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL; }
+    public void setKomentarzLabel(String komentarzLabel) { this.komentarzLabel = (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL; }
+
+    public LearningMetric getCzasNaukiMetric() { return czasNaukiMetric; }
+    public LearningMetric getCzasHobbyMetric() { return czasHobbyMetric; }
+    public LearningMetric getCzytanieStronMetric() { return czytanieStronMetric; }
+    public LearningMetric getCzasGraniaMetric() { return czasGraniaMetric; }
+
+    public String getCzasNaukiLabel() { return (czasNaukiLabel != null && !czasNaukiLabel.trim().isEmpty()) ? czasNaukiLabel : DEFAULT_CZAS_NAUKI_LABEL; }
+    public void setCzasNaukiLabel(String s) { this.czasNaukiLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_CZAS_NAUKI_LABEL; }
+    public String getCzasHobbyLabel() { return (czasHobbyLabel != null && !czasHobbyLabel.trim().isEmpty()) ? czasHobbyLabel : DEFAULT_CZAS_HOBBY_LABEL; }
+    public void setCzasHobbyLabel(String s) { this.czasHobbyLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_CZAS_HOBBY_LABEL; }
+    public String getCzytanieStronLabel() { return (czytanieStronLabel != null && !czytanieStronLabel.trim().isEmpty()) ? czytanieStronLabel : DEFAULT_CZYTANIE_STRON_LABEL; }
+    public void setCzytanieStronLabel(String s) { this.czytanieStronLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_CZYTANIE_STRON_LABEL; }
+    public String getCzasGraniaLabel() { return (czasGraniaLabel != null && !czasGraniaLabel.trim().isEmpty()) ? czasGraniaLabel : DEFAULT_CZAS_GRANIA_LABEL; }
+    public void setCzasGraniaLabel(String s) { this.czasGraniaLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_CZAS_GRANIA_LABEL; }
+    public String getNaukaGranieLabel() { return (naukaGranieLabel != null && !naukaGranieLabel.trim().isEmpty()) ? naukaGranieLabel : DEFAULT_NAUKA_GRANIE_LABEL; }
+    public void setNaukaGranieLabel(String s) { this.naukaGranieLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_NAUKA_GRANIE_LABEL; }
+    public String getRoznicaLabel() { return (roznicaLabel != null && !roznicaLabel.trim().isEmpty()) ? roznicaLabel : DEFAULT_ROZNICA_LABEL; }
+    public void setRoznicaLabel(String s) { this.roznicaLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_ROZNICA_LABEL; }
+    public String getNaukaSectionLabel() { return (naukaSectionLabel != null && !naukaSectionLabel.trim().isEmpty()) ? naukaSectionLabel : DEFAULT_NAUKA_SECTION_LABEL; }
+    public void setNaukaSectionLabel(String s) { this.naukaSectionLabel = (s != null && !s.trim().isEmpty()) ? s : DEFAULT_NAUKA_SECTION_LABEL; }
+
+    public int getTotalMinutes() {
+        int sum = 0;
+        for (LearningCategory cat : categories) sum += cat.getTotalMinutes();
+        return sum;
+    }
+
+    public int getTotalSubcategoryCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) count += cat.getSubcategories().size();
+        return count;
+    }
+
+    public List<Integer> getDisplayTimeChunks() {
+        List<Integer> chunks = new ArrayList<>();
+        List<LearningSubcategory> nonEmptySubs = new ArrayList<>();
+        for (LearningCategory cat : categories) {
+            if (generalStatsMode && cat.getNumber() <= 0) continue;
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                if (sub.getTotalMinutes() > 0) nonEmptySubs.add(sub);
+            }
+        }
+        if (nonEmptySubs.size() == 1) {
+            LearningSubcategory only = nonEmptySubs.get(0);
+            for (LearningActivityRow act : only.getActivities()) {
+                for (LearningMetric m : act.getMetrics()) {
+                    if (m.getType() == LearningMetric.MetricType.TIME) {
+                        if (!m.getEntries().isEmpty()) {
+                            for (int v : m.getEntries()) if (v > 0) chunks.add(v);
+                        } else if (m.getLoggedMinutes() > 0) {
+                            chunks.add(m.getLoggedMinutes());
+                        }
+                    }
+                }
+            }
+        } else {
+            for (LearningSubcategory sub : nonEmptySubs) chunks.add(sub.getTotalMinutes());
+        }
+        return chunks;
+    }
+
+    public String getFormattedTimeExpression() {
+        List<Integer> chunks = getDisplayTimeChunks();
+        if (chunks.isEmpty()) return "";
+        if (chunks.size() == 1) return StatsDurationParser.formatMinutes(chunks.get(0));
+        StringBuilder sb = new StringBuilder();
+        int sum = 0;
+        for (int i = 0; i < chunks.size(); i++) {
+            int v = chunks.get(i);
+            sum += v;
+            if (i > 0) sb.append(" + ");
+            sb.append(StatsDurationParser.formatMinutes(v));
+        }
+        sb.append(" = ").append(StatsDurationParser.formatMinutes(sum));
+        return sb.toString();
+    }
+
+    public List<Integer> getDisplayPageChunks() {
+        List<Integer> chunks = new ArrayList<>();
+        for (LearningCategory cat : categories) {
+            if (generalStatsMode && cat.getNumber() <= 0) continue;
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                for (LearningActivityRow act : sub.getActivities()) {
+                    for (LearningMetric m : act.getMetrics()) {
+                        if (m.getType() == LearningMetric.MetricType.PAGES) {
+                            if (!m.getEntries().isEmpty()) {
+                                for (int v : m.getEntries()) if (v > 0) chunks.add(v);
+                            } else if (m.getLoggedPages() > 0) {
+                                chunks.add(m.getLoggedPages());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return chunks;
+    }
+
+    public String getFormattedPagesExpression() {
+        List<Integer> chunks = getDisplayPageChunks();
+        if (chunks.isEmpty()) return "";
+        if (chunks.size() == 1) return String.valueOf(chunks.get(0));
+        int sum = chunks.get(0);
+        StringBuilder sb = new StringBuilder(String.valueOf(sum));
+        for (int i = 1; i < chunks.size(); i++) {
+            int v = chunks.get(i);
+            sum += v;
+            sb.append(" + ").append(v).append(" = ").append(sum);
+        }
+        return sb.toString();
+    }
+
+    public int getNaukaSubcategoriesMinutes() {
+        int sum = 0;
+        for (LearningCategory cat : categories) {
+            if (!generalStatsMode || cat.getNumber() > 0) sum += cat.getTotalMinutes();
+        }
+        return sum;
+    }
+
+    public int getEffectiveNaukaMinutes() {
+        if (czasNaukiMetric != null && czasNaukiMetric.hasLoggedData()) return czasNaukiMetric.getLoggedMinutes();
+        return getNaukaSubcategoriesMinutes();
+    }
+
+    public int getEffectiveHobbyMinutes() {
+        if (czasHobbyMetric != null && czasHobbyMetric.hasLoggedData()) return czasHobbyMetric.getLoggedMinutes();
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0 && cat.getSubcategories().size() >= 2) {
+                return cat.getSubcategories().get(1).getTotalMinutes();
+            }
+        }
+        return 0;
+    }
+
+    public int getEffectiveReadingPages() {
+        if (czytanieStronMetric != null && czytanieStronMetric.hasLoggedData()) return czytanieStronMetric.getLoggedPages();
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0 && !cat.getSubcategories().isEmpty()) {
+                return cat.getSubcategories().get(0).getTotalPages();
+            }
+        }
+        return 0;
+    }
+
+    public int getEffectiveGamingMinutes() {
+        return czasGraniaMetric != null ? czasGraniaMetric.getLoggedMinutes() : 0;
+    }
+
+    public int getNaukaMinusGranieMinutes() {
+        return getEffectiveNaukaMinutes() - getEffectiveGamingMinutes();
+    }
+
+    public int getOgolneCheckedCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0) {
+                for (LearningSubcategory sub : cat.getSubcategories()) if (sub.isChecked()) count++;
+            }
+        }
+        return count;
+    }
+
+    public int getOgolneTotalCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0) count += cat.getSubcategories().size();
+        }
+        return count;
+    }
+
+    public int getNaukaCheckedCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() > 0) {
+                for (LearningSubcategory sub : cat.getSubcategories()) if (sub.isChecked()) count++;
+            }
+        }
+        return count;
+    }
+
+    public int getNaukaTotalCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() > 0) count += cat.getSubcategories().size();
+        }
+        return count;
+    }
+
+    public int getTotalPages() {
+        int sum = 0;
+        for (LearningCategory cat : categories) sum += cat.getTotalPages();
+        return sum;
+    }
+
+    public int getLoggedMetricCount() {
+        int count = 0;
+        if (generalStatsMode) {
+            if (czasNaukiMetric.hasLoggedData()) count++;
+            if (czasHobbyMetric.hasLoggedData()) count++;
+            if (czytanieStronMetric.hasLoggedData()) count++;
+            if (czasGraniaMetric.hasLoggedData()) count++;
+        }
+        for (LearningCategory cat : categories) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                for (LearningActivityRow row : sub.getActivities()) {
+                    for (LearningMetric m : row.getMetrics()) if (m.hasLoggedData()) count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    public LearningExcelTable copyBlank() {
+        List<LearningCategory> copied = new ArrayList<>();
+        for (LearningCategory cat : categories) copied.add(cat.copyBlank());
+        LearningExcelTable t = new LearningExcelTable(copied, "");
+        t.setGeneralStatsMode(generalStatsMode);
+        t.setGamingMode(gamingMode);
+        t.setReadingMode(readingMode);
+        t.setHobbyMode(hobbyMode);
+        t.setTopBannerText(topBannerText);
+        t.setTopDateOverride("");
+        t.setTopTotalLabel(topTotalLabel);
+        t.setTopTotalTarget(topTotalTarget);
+        t.setSumaLabel(sumaLabel);
+        t.setKomentarzLabel(komentarzLabel);
+
+        t.czasNaukiMetric = czasNaukiMetric.copyBlank();
+        t.czasHobbyMetric = czasHobbyMetric.copyBlank();
+        t.czytanieStronMetric = czytanieStronMetric.copyBlank();
+        t.czasGraniaMetric = czasGraniaMetric.copyBlank();
+        t.setCzasNaukiLabel(czasNaukiLabel);
+        t.setCzasHobbyLabel(czasHobbyLabel);
+        t.setCzytanieStronLabel(czytanieStronLabel);
+        t.setCzasGraniaLabel(czasGraniaLabel);
+        t.setNaukaGranieLabel(naukaGranieLabel);
+        t.setRoznicaLabel(roznicaLabel);
+        t.setNaukaSectionLabel(naukaSectionLabel);
+        return t;
+    }
+
+    public LearningExcelTable copyWithData() {
+        List<LearningCategory> copied = new ArrayList<>();
+        for (LearningCategory cat : categories) copied.add(cat.copyWithData());
+        LearningExcelTable t = new LearningExcelTable(copied, comment);
+        t.setGeneralStatsMode(generalStatsMode);
+        t.setGamingMode(gamingMode);
+        t.setReadingMode(readingMode);
+        t.setHobbyMode(hobbyMode);
+        t.setTopBannerText(topBannerText);
+        t.setTopDateOverride(topDateOverride);
+        t.setTopTotalLabel(topTotalLabel);
+        t.setTopTotalTarget(topTotalTarget);
+        t.setSumaLabel(sumaLabel);
+        t.setKomentarzLabel(komentarzLabel);
+
+        t.czasNaukiMetric = czasNaukiMetric.copyWithData();
+        t.czasHobbyMetric = czasHobbyMetric.copyWithData();
+        t.czytanieStronMetric = czytanieStronMetric.copyWithData();
+        t.czasGraniaMetric = czasGraniaMetric.copyWithData();
+        t.setCzasNaukiLabel(czasNaukiLabel);
+        t.setCzasHobbyLabel(czasHobbyLabel);
+        t.setCzytanieStronLabel(czytanieStronLabel);
+        t.setCzasGraniaLabel(czasGraniaLabel);
+        t.setNaukaGranieLabel(naukaGranieLabel);
+        t.setRoznicaLabel(roznicaLabel);
+        t.setNaukaSectionLabel(naukaSectionLabel);
+        return t;
+    }
+
+    public JSONObject toJsonObject() {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("generalStatsMode", generalStatsMode);
+            obj.put("gamingMode", gamingMode);
+            obj.put("readingMode", readingMode);
+            obj.put("hobbyMode", hobbyMode);
+            obj.put("comment", comment);
+            obj.put("topBannerText", getTopBannerText());
+            obj.put("topDateOverride", getTopDateOverride());
+            obj.put("topTotalLabel", getTopTotalLabel());
+            obj.put("topTotalTarget", getTopTotalTarget());
+            obj.put("sumaLabel", getSumaLabel());
+            obj.put("komentarzLabel", getKomentarzLabel());
+
+            if (generalStatsMode) {
+                obj.put("czasNaukiMetric", czasNaukiMetric.toJsonObject());
+                obj.put("czasHobbyMetric", czasHobbyMetric.toJsonObject());
+                obj.put("czytanieStronMetric", czytanieStronMetric.toJsonObject());
+                obj.put("czasGraniaMetric", czasGraniaMetric.toJsonObject());
+                obj.put("czasNaukiLabel", getCzasNaukiLabel());
+                obj.put("czasHobbyLabel", getCzasHobbyLabel());
+                obj.put("czytanieStronLabel", getCzytanieStronLabel());
+                obj.put("czasGraniaLabel", getCzasGraniaLabel());
+                obj.put("naukaGranieLabel", getNaukaGranieLabel());
+                obj.put("roznicaLabel", getRoznicaLabel());
+                obj.put("naukaSectionLabel", getNaukaSectionLabel());
+            }
+
+            JSONArray arr = new JSONArray();
+            for (LearningCategory cat : categories) arr.put(cat.toJsonObject());
+            obj.put("categories", arr);
+        } catch (JSONException ignored) {}
+        return obj;
+    }
+
+    public static LearningExcelTable fromJsonObject(JSONObject obj) {
+        if (obj == null) return null;
+        String comment = obj.optString("comment", "");
+        List<LearningCategory> list = new ArrayList<>();
+        JSONArray arr = obj.optJSONArray("categories");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                LearningCategory cat = LearningCategory.fromJsonObject(arr.optJSONObject(i));
+                if (cat != null) list.add(cat);
+            }
+        }
+        LearningExcelTable table = new LearningExcelTable(list, comment);
+        table.setGeneralStatsMode(obj.optBoolean("generalStatsMode", false));
+        table.setGamingMode(obj.optBoolean("gamingMode", false));
+        table.setReadingMode(obj.optBoolean("readingMode", false));
+        table.setHobbyMode(obj.optBoolean("hobbyMode", false));
+
+        if (obj.has("topBannerText") && !obj.isNull("topBannerText")) {
+            String banner = obj.optString("topBannerText", table.getTopBannerText());
+            banner = banner.replaceAll("-{4,}", "").replaceAll("\\s{2,}", " ").trim();
+            table.setTopBannerText(banner);
+        }
+        if (obj.has("topDateOverride") && !obj.isNull("topDateOverride")) {
+            String dateOv = obj.optString("topDateOverride", "");
+            dateOv = dateOv.replaceAll("-{4,}", "").trim();
+            table.setTopDateOverride(dateOv);
+        }
+        if (obj.has("topTotalLabel") && !obj.isNull("topTotalLabel")) table.setTopTotalLabel(obj.optString("topTotalLabel", DEFAULT_TOP_TOTAL_LABEL));
+        if (obj.has("topTotalTarget") && !obj.isNull("topTotalTarget")) table.setTopTotalTarget(obj.optString("topTotalTarget", table.getTopTotalTarget()));
+        if (obj.has("sumaLabel") && !obj.isNull("sumaLabel")) table.setSumaLabel(obj.optString("sumaLabel", DEFAULT_SUMA_LABEL));
+        if (obj.has("komentarzLabel") && !obj.isNull("komentarzLabel")) table.setKomentarzLabel(obj.optString("komentarzLabel", DEFAULT_KOMENTARZ_LABEL));
+
+        if (obj.has("czasNaukiMetric") && !obj.isNull("czasNaukiMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasNaukiMetric"));
+            if (m != null) table.czasNaukiMetric = m;
+        }
+        if (obj.has("czasHobbyMetric") && !obj.isNull("czasHobbyMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasHobbyMetric"));
+            if (m != null) table.czasHobbyMetric = m;
+        }
+        if (obj.has("czytanieStronMetric") && !obj.isNull("czytanieStronMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czytanieStronMetric"));
+            if (m != null) table.czytanieStronMetric = m;
+        }
+        if (obj.has("czasGraniaMetric") && !obj.isNull("czasGraniaMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasGraniaMetric"));
+            if (m != null) table.czasGraniaMetric = m;
+        }
+
+        if (obj.has("czasNaukiLabel") && !obj.isNull("czasNaukiLabel")) table.setCzasNaukiLabel(obj.optString("czasNaukiLabel"));
+        if (obj.has("czasHobbyLabel") && !obj.isNull("czasHobbyLabel")) table.setCzasHobbyLabel(obj.optString("czasHobbyLabel"));
+        if (obj.has("czytanieStronLabel") && !obj.isNull("czytanieStronLabel")) table.setCzytanieStronLabel(obj.optString("czytanieStronLabel"));
+        if (obj.has("czasGraniaLabel") && !obj.isNull("czasGraniaLabel")) table.setCzasGraniaLabel(obj.optString("czasGraniaLabel"));
+        if (obj.has("naukaGranieLabel") && !obj.isNull("naukaGranieLabel")) table.setNaukaGranieLabel(obj.optString("naukaGranieLabel"));
+        if (obj.has("roznicaLabel") && !obj.isNull("roznicaLabel")) table.setRoznicaLabel(obj.optString("roznicaLabel"));
+        if (obj.has("naukaSectionLabel") && !obj.isNull("naukaSectionLabel")) table.setNaukaSectionLabel(obj.optString("naukaSectionLabel"));
+        return table;
+    }
+}
+'@
+
+Write-Host ""
+Write-Host "Part 1 complete! Reply 'next' for Part 2 (Adapter, Activity, and Unit Tests)." -ForegroundColor Cyan
+```
+
+Run Part 1 now:
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\upgrade_hobby_part1.ps1
+```
+And reply **`next`** for **Part 2**!

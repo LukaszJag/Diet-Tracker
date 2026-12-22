@@ -1,0 +1,87 @@
+now lets focus on Hobby apply functions from other section to hobby section:
+
+here is data to base on:
+color note data from hobby
+
+[ ] ------------------------------------------------------------------------------
+[ ] ---------- 21.12.26
+[ ] Łączny czas
+-> 29'/20'
+[ ] ------------------------------------------------------------------------------
+[ ] 1. Rysowanie i kolorowanie:
+
+Książka - "Szkoła rysowania - (...)" Natalia Berlik:
+-> /20'
+
+Rysowanie:
+-> /20'
+
+Kolorowanie - Mythomorphia - Kerby Rosanes:
+-> /20'
+[ ] ------------------------------------------------------------------------------
+[ ] 2. Modelowanie 3D - Blender:
+Tutorial – youtube
+-> /20'
+
+Własne projekty
+-> /20'
+
+Research
+-> /20'
+
+-> Ogólnie:
+--> /20'
+[ ] ------------------------------------------------------------------------------
+[ ] 3. Muzyka:
+
+Bas:
+-> /20'
+
+Pianino:
+-> /20'
+
+-> Ogólnie:
+--> /20'
+[ ] ------------------------------------------------------------------------------
+[V] 4. Szachy:
+Granie z komputerem:
+-> /20'
+
+Granie z Graczem:
+-> 29'/20'
+
+-> Ogólnie:
+--> 29'/20'
+[ ] ------------------------------------------------------------------------------
+[ ] 5. Drony:
+Symulator:
+-> /20'
+
+Latanie dronem - kominiarska/stadion/dom/bzb/na dworze sam:
+-> /20'
+
+Research/konfiguracja/naprawa itp.:
+-> /20'
+
+-> Ogólnie:
+--> /20'
+[ ] ------------------------------------------------------------------------------
+[ ] 6. Kostka Rubika:
+Metoda LBL:
+-> /20'
+Research:
+-> /20'
+
+-> Ogólnie:
+--> /20'
+[ ] ------------------------------------------------------------------------------
+[ ] 7. Motoryzacja:
+Youtube:
+-> /20'
+
+Research:
+-> /20'
+
+-> Ogólnie:
+--> /20'
+[ ] ------------------------------------------------------------------------------

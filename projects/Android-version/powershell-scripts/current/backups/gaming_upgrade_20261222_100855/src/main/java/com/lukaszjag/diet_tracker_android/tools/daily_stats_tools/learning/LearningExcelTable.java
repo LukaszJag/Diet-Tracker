@@ -1,0 +1,502 @@
+package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class LearningExcelTable {
+    public static final String DEFAULT_TOP_BANNER = "Nauka - Główne";
+    public static final String DEFAULT_GENERAL_TOP_BANNER = "Statystyki";
+    public static final String DEFAULT_TOP_TOTAL_LABEL = "Łączny czas:";
+    public static final String DEFAULT_TOP_TOTAL_TARGET = "3\"";
+    public static final String DEFAULT_SUMA_LABEL = "Suma";
+    public static final String DEFAULT_KOMENTARZ_LABEL = "Komentarz";
+
+    public static final String DEFAULT_CZAS_NAUKI_LABEL = "Czas nauki:";
+    public static final String DEFAULT_CZAS_HOBBY_LABEL = "Czas hobby:";
+    public static final String DEFAULT_CZYTANIE_STRON_LABEL = "Ilość przeczytanych stron:";
+    public static final String DEFAULT_CZAS_GRANIA_LABEL = "Czas grania:";
+    public static final String DEFAULT_NAUKA_GRANIE_LABEL = "Nauka - Granie:";
+    public static final String DEFAULT_ROZNICA_LABEL = "Różnica:";
+    public static final String DEFAULT_NAUKA_SECTION_LABEL = "Nauka";
+
+    private boolean generalStatsMode = false;
+
+    private final List<LearningCategory> categories = new ArrayList<>();
+    private String comment = "";
+
+    private String topBannerText = DEFAULT_TOP_BANNER;
+    private String topDateOverride = "";
+    private String topTotalLabel = DEFAULT_TOP_TOTAL_LABEL;
+    private String topTotalTarget = DEFAULT_TOP_TOTAL_TARGET;
+    private String sumaLabel = DEFAULT_SUMA_LABEL;
+    private String komentarzLabel = DEFAULT_KOMENTARZ_LABEL;
+
+    // General stats summary metrics & labels
+    private LearningMetric czasNaukiMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+    private LearningMetric czasHobbyMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+    private LearningMetric czytanieStronMetric = new LearningMetric(LearningMetric.MetricType.PAGES, "");
+    private LearningMetric czasGraniaMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+
+    private String czasNaukiLabel = DEFAULT_CZAS_NAUKI_LABEL;
+    private String czasHobbyLabel = DEFAULT_CZAS_HOBBY_LABEL;
+    private String czytanieStronLabel = DEFAULT_CZYTANIE_STRON_LABEL;
+    private String czasGraniaLabel = DEFAULT_CZAS_GRANIA_LABEL;
+    private String naukaGranieLabel = DEFAULT_NAUKA_GRANIE_LABEL;
+    private String roznicaLabel = DEFAULT_ROZNICA_LABEL;
+    private String naukaSectionLabel = DEFAULT_NAUKA_SECTION_LABEL;
+
+    public LearningExcelTable() {}
+
+    public LearningExcelTable(List<LearningCategory> categories, String comment) {
+        if (categories != null) {
+            this.categories.addAll(categories);
+        }
+        this.comment = comment != null ? comment : "";
+    }
+
+    public boolean isGeneralStatsMode() {
+        return generalStatsMode;
+    }
+
+    public void setGeneralStatsMode(boolean generalStatsMode) {
+        this.generalStatsMode = generalStatsMode;
+    }
+
+    public List<LearningCategory> getCategories() {
+        return categories;
+    }
+
+    public String getComment() {
+        return comment;
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment != null ? comment : "";
+    }
+
+    public String getTopBannerText() {
+        if (topBannerText != null && !topBannerText.trim().isEmpty()) {
+            return topBannerText;
+        }
+        return generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER;
+    }
+
+    public void setTopBannerText(String topBannerText) {
+        String fallback = generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER;
+        this.topBannerText = (topBannerText != null && !topBannerText.trim().isEmpty()) ? topBannerText : fallback;
+    }
+
+    public String getTopDateOverride() {
+        return topDateOverride != null ? topDateOverride : "";
+    }
+
+    public void setTopDateOverride(String topDateOverride) {
+        this.topDateOverride = topDateOverride != null ? topDateOverride.trim() : "";
+    }
+
+    public String getTopTotalLabel() {
+        return (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL;
+    }
+
+    public void setTopTotalLabel(String topTotalLabel) {
+        this.topTotalLabel = (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL;
+    }
+
+    public String getTopTotalTarget() {
+        return topTotalTarget != null ? topTotalTarget : DEFAULT_TOP_TOTAL_TARGET;
+    }
+
+    public void setTopTotalTarget(String topTotalTarget) {
+        this.topTotalTarget = topTotalTarget != null ? topTotalTarget.trim() : "";
+    }
+
+    public String getSumaLabel() {
+        return (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL;
+    }
+
+    public void setSumaLabel(String sumaLabel) {
+        this.sumaLabel = (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL;
+    }
+
+    public String getKomentarzLabel() {
+        return (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL;
+    }
+
+    public void setKomentarzLabel(String komentarzLabel) {
+        this.komentarzLabel = (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL;
+    }
+
+    public LearningMetric getCzasNaukiMetric() {
+        return czasNaukiMetric;
+    }
+
+    public LearningMetric getCzasHobbyMetric() {
+        return czasHobbyMetric;
+    }
+
+    public LearningMetric getCzytanieStronMetric() {
+        return czytanieStronMetric;
+    }
+
+    public LearningMetric getCzasGraniaMetric() {
+        return czasGraniaMetric;
+    }
+
+    public String getCzasNaukiLabel() {
+        return (czasNaukiLabel != null && !czasNaukiLabel.trim().isEmpty()) ? czasNaukiLabel : DEFAULT_CZAS_NAUKI_LABEL;
+    }
+
+    public void setCzasNaukiLabel(String czasNaukiLabel) {
+        this.czasNaukiLabel = (czasNaukiLabel != null && !czasNaukiLabel.trim().isEmpty()) ? czasNaukiLabel : DEFAULT_CZAS_NAUKI_LABEL;
+    }
+
+    public String getCzasHobbyLabel() {
+        return (czasHobbyLabel != null && !czasHobbyLabel.trim().isEmpty()) ? czasHobbyLabel : DEFAULT_CZAS_HOBBY_LABEL;
+    }
+
+    public void setCzasHobbyLabel(String czasHobbyLabel) {
+        this.czasHobbyLabel = (czasHobbyLabel != null && !czasHobbyLabel.trim().isEmpty()) ? czasHobbyLabel : DEFAULT_CZAS_HOBBY_LABEL;
+    }
+
+    public String getCzytanieStronLabel() {
+        return (czytanieStronLabel != null && !czytanieStronLabel.trim().isEmpty()) ? czytanieStronLabel : DEFAULT_CZYTANIE_STRON_LABEL;
+    }
+
+    public void setCzytanieStronLabel(String czytanieStronLabel) {
+        this.czytanieStronLabel = (czytanieStronLabel != null && !czytanieStronLabel.trim().isEmpty()) ? czytanieStronLabel : DEFAULT_CZYTANIE_STRON_LABEL;
+    }
+
+    public String getCzasGraniaLabel() {
+        return (czasGraniaLabel != null && !czasGraniaLabel.trim().isEmpty()) ? czasGraniaLabel : DEFAULT_CZAS_GRANIA_LABEL;
+    }
+
+    public void setCzasGraniaLabel(String czasGraniaLabel) {
+        this.czasGraniaLabel = (czasGraniaLabel != null && !czasGraniaLabel.trim().isEmpty()) ? czasGraniaLabel : DEFAULT_CZAS_GRANIA_LABEL;
+    }
+
+    public String getNaukaGranieLabel() {
+        return (naukaGranieLabel != null && !naukaGranieLabel.trim().isEmpty()) ? naukaGranieLabel : DEFAULT_NAUKA_GRANIE_LABEL;
+    }
+
+    public void setNaukaGranieLabel(String naukaGranieLabel) {
+        this.naukaGranieLabel = (naukaGranieLabel != null && !naukaGranieLabel.trim().isEmpty()) ? naukaGranieLabel : DEFAULT_NAUKA_GRANIE_LABEL;
+    }
+
+    public String getRoznicaLabel() {
+        return (roznicaLabel != null && !roznicaLabel.trim().isEmpty()) ? roznicaLabel : DEFAULT_ROZNICA_LABEL;
+    }
+
+    public void setRoznicaLabel(String roznicaLabel) {
+        this.roznicaLabel = (roznicaLabel != null && !roznicaLabel.trim().isEmpty()) ? roznicaLabel : DEFAULT_ROZNICA_LABEL;
+    }
+
+    public String getNaukaSectionLabel() {
+        return (naukaSectionLabel != null && !naukaSectionLabel.trim().isEmpty()) ? naukaSectionLabel : DEFAULT_NAUKA_SECTION_LABEL;
+    }
+
+    public void setNaukaSectionLabel(String naukaSectionLabel) {
+        this.naukaSectionLabel = (naukaSectionLabel != null && !naukaSectionLabel.trim().isEmpty()) ? naukaSectionLabel : DEFAULT_NAUKA_SECTION_LABEL;
+    }
+
+    public int getTotalMinutes() {
+        int sum = 0;
+        for (LearningCategory cat : categories) {
+            sum += cat.getTotalMinutes();
+        }
+        return sum;
+    }
+
+    public int getNaukaSubcategoriesMinutes() {
+        int sum = 0;
+        for (LearningCategory cat : categories) {
+            if (!generalStatsMode || cat.getNumber() > 0) {
+                sum += cat.getTotalMinutes();
+            }
+        }
+        return sum;
+    }
+
+    public int getEffectiveNaukaMinutes() {
+        if (czasNaukiMetric != null && czasNaukiMetric.hasLoggedData()) {
+            return czasNaukiMetric.getLoggedMinutes();
+        }
+        return getNaukaSubcategoriesMinutes();
+    }
+
+    public int getEffectiveHobbyMinutes() {
+        if (czasHobbyMetric != null && czasHobbyMetric.hasLoggedData()) {
+            return czasHobbyMetric.getLoggedMinutes();
+        }
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0 && cat.getSubcategories().size() >= 2) {
+                return cat.getSubcategories().get(1).getTotalMinutes();
+            }
+        }
+        return 0;
+    }
+
+    public int getEffectiveReadingPages() {
+        if (czytanieStronMetric != null && czytanieStronMetric.hasLoggedData()) {
+            return czytanieStronMetric.getLoggedPages();
+        }
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0 && !cat.getSubcategories().isEmpty()) {
+                return cat.getSubcategories().get(0).getTotalPages();
+            }
+        }
+        return 0;
+    }
+
+    public int getEffectiveGamingMinutes() {
+        return czasGraniaMetric != null ? czasGraniaMetric.getLoggedMinutes() : 0;
+    }
+
+    public int getNaukaMinusGranieMinutes() {
+        return getEffectiveNaukaMinutes() - getEffectiveGamingMinutes();
+    }
+
+    public int getOgolneCheckedCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0) {
+                for (LearningSubcategory sub : cat.getSubcategories()) {
+                    if (sub.isChecked()) count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    public int getOgolneTotalCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() == 0) {
+                count += cat.getSubcategories().size();
+            }
+        }
+        return count;
+    }
+
+    public int getNaukaCheckedCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() > 0) {
+                for (LearningSubcategory sub : cat.getSubcategories()) {
+                    if (sub.isChecked()) count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    public int getNaukaTotalCount() {
+        int count = 0;
+        for (LearningCategory cat : categories) {
+            if (cat.getNumber() > 0) {
+                count += cat.getSubcategories().size();
+            }
+        }
+        return count;
+    }
+
+    public int getTotalPages() {
+        int sum = 0;
+        for (LearningCategory cat : categories) {
+            sum += cat.getTotalPages();
+        }
+        return sum;
+    }
+
+    public int getLoggedMetricCount() {
+        int count = 0;
+        if (generalStatsMode) {
+            if (czasNaukiMetric.hasLoggedData()) count++;
+            if (czasHobbyMetric.hasLoggedData()) count++;
+            if (czytanieStronMetric.hasLoggedData()) count++;
+            if (czasGraniaMetric.hasLoggedData()) count++;
+        }
+        for (LearningCategory cat : categories) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                for (LearningActivityRow row : sub.getActivities()) {
+                    for (LearningMetric m : row.getMetrics()) {
+                        if (m.hasLoggedData()) count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    public LearningExcelTable copyBlank() {
+        List<LearningCategory> copied = new ArrayList<>();
+        for (LearningCategory cat : categories) {
+            copied.add(cat.copyBlank());
+        }
+        LearningExcelTable t = new LearningExcelTable(copied, "");
+        t.setGeneralStatsMode(generalStatsMode);
+        t.setTopBannerText(topBannerText);
+        t.setTopDateOverride("");
+        t.setTopTotalLabel(topTotalLabel);
+        t.setTopTotalTarget(topTotalTarget);
+        t.setSumaLabel(sumaLabel);
+        t.setKomentarzLabel(komentarzLabel);
+
+        t.czasNaukiMetric = czasNaukiMetric.copyBlank();
+        t.czasHobbyMetric = czasHobbyMetric.copyBlank();
+        t.czytanieStronMetric = czytanieStronMetric.copyBlank();
+        t.czasGraniaMetric = czasGraniaMetric.copyBlank();
+        t.setCzasNaukiLabel(czasNaukiLabel);
+        t.setCzasHobbyLabel(czasHobbyLabel);
+        t.setCzytanieStronLabel(czytanieStronLabel);
+        t.setCzasGraniaLabel(czasGraniaLabel);
+        t.setNaukaGranieLabel(naukaGranieLabel);
+        t.setRoznicaLabel(roznicaLabel);
+        t.setNaukaSectionLabel(naukaSectionLabel);
+        return t;
+    }
+
+    public LearningExcelTable copyWithData() {
+        List<LearningCategory> copied = new ArrayList<>();
+        for (LearningCategory cat : categories) {
+            copied.add(cat.copyWithData());
+        }
+        LearningExcelTable t = new LearningExcelTable(copied, comment);
+        t.setGeneralStatsMode(generalStatsMode);
+        t.setTopBannerText(topBannerText);
+        t.setTopDateOverride(topDateOverride);
+        t.setTopTotalLabel(topTotalLabel);
+        t.setTopTotalTarget(topTotalTarget);
+        t.setSumaLabel(sumaLabel);
+        t.setKomentarzLabel(komentarzLabel);
+
+        t.czasNaukiMetric = czasNaukiMetric.copyWithData();
+        t.czasHobbyMetric = czasHobbyMetric.copyWithData();
+        t.czytanieStronMetric = czytanieStronMetric.copyWithData();
+        t.czasGraniaMetric = czasGraniaMetric.copyWithData();
+        t.setCzasNaukiLabel(czasNaukiLabel);
+        t.setCzasHobbyLabel(czasHobbyLabel);
+        t.setCzytanieStronLabel(czytanieStronLabel);
+        t.setCzasGraniaLabel(czasGraniaLabel);
+        t.setNaukaGranieLabel(naukaGranieLabel);
+        t.setRoznicaLabel(roznicaLabel);
+        t.setNaukaSectionLabel(naukaSectionLabel);
+        return t;
+    }
+
+    public JSONObject toJsonObject() {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("generalStatsMode", generalStatsMode);
+            obj.put("comment", comment);
+            obj.put("topBannerText", getTopBannerText());
+            obj.put("topDateOverride", getTopDateOverride());
+            obj.put("topTotalLabel", getTopTotalLabel());
+            obj.put("topTotalTarget", getTopTotalTarget());
+            obj.put("sumaLabel", getSumaLabel());
+            obj.put("komentarzLabel", getKomentarzLabel());
+
+            if (generalStatsMode) {
+                obj.put("czasNaukiMetric", czasNaukiMetric.toJsonObject());
+                obj.put("czasHobbyMetric", czasHobbyMetric.toJsonObject());
+                obj.put("czytanieStronMetric", czytanieStronMetric.toJsonObject());
+                obj.put("czasGraniaMetric", czasGraniaMetric.toJsonObject());
+                obj.put("czasNaukiLabel", getCzasNaukiLabel());
+                obj.put("czasHobbyLabel", getCzasHobbyLabel());
+                obj.put("czytanieStronLabel", getCzytanieStronLabel());
+                obj.put("czasGraniaLabel", getCzasGraniaLabel());
+                obj.put("naukaGranieLabel", getNaukaGranieLabel());
+                obj.put("roznicaLabel", getRoznicaLabel());
+                obj.put("naukaSectionLabel", getNaukaSectionLabel());
+            }
+
+            JSONArray arr = new JSONArray();
+            for (LearningCategory cat : categories) {
+                arr.put(cat.toJsonObject());
+            }
+            obj.put("categories", arr);
+        } catch (JSONException ignored) {}
+        return obj;
+    }
+
+    public static LearningExcelTable fromJsonObject(JSONObject obj) {
+        if (obj == null) return null;
+        String comment = obj.optString("comment", "");
+        List<LearningCategory> list = new ArrayList<>();
+        JSONArray arr = obj.optJSONArray("categories");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                LearningCategory cat = LearningCategory.fromJsonObject(arr.optJSONObject(i));
+                if (cat != null) list.add(cat);
+            }
+        }
+        LearningExcelTable table = new LearningExcelTable(list, comment);
+        table.setGeneralStatsMode(obj.optBoolean("generalStatsMode", false));
+
+        if (obj.has("topBannerText") && !obj.isNull("topBannerText")) {
+            String banner = obj.optString("topBannerText", table.generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER);
+            banner = banner.replaceAll("-{4,}", "").replaceAll("\\s{2,}", " ").trim();
+            table.setTopBannerText(banner);
+        }
+        if (obj.has("topDateOverride") && !obj.isNull("topDateOverride")) {
+            String dateOv = obj.optString("topDateOverride", "");
+            dateOv = dateOv.replaceAll("-{4,}", "").trim();
+            table.setTopDateOverride(dateOv);
+        }
+        if (obj.has("topTotalLabel") && !obj.isNull("topTotalLabel")) {
+            table.setTopTotalLabel(obj.optString("topTotalLabel", DEFAULT_TOP_TOTAL_LABEL));
+        }
+        if (obj.has("topTotalTarget") && !obj.isNull("topTotalTarget")) {
+            table.setTopTotalTarget(obj.optString("topTotalTarget", DEFAULT_TOP_TOTAL_TARGET));
+        }
+        if (obj.has("sumaLabel") && !obj.isNull("sumaLabel")) {
+            table.setSumaLabel(obj.optString("sumaLabel", DEFAULT_SUMA_LABEL));
+        }
+        if (obj.has("komentarzLabel") && !obj.isNull("komentarzLabel")) {
+            table.setKomentarzLabel(obj.optString("komentarzLabel", DEFAULT_KOMENTARZ_LABEL));
+        }
+
+        if (obj.has("czasNaukiMetric") && !obj.isNull("czasNaukiMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasNaukiMetric"));
+            if (m != null) table.czasNaukiMetric = m;
+        }
+        if (obj.has("czasHobbyMetric") && !obj.isNull("czasHobbyMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasHobbyMetric"));
+            if (m != null) table.czasHobbyMetric = m;
+        }
+        if (obj.has("czytanieStronMetric") && !obj.isNull("czytanieStronMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czytanieStronMetric"));
+            if (m != null) table.czytanieStronMetric = m;
+        }
+        if (obj.has("czasGraniaMetric") && !obj.isNull("czasGraniaMetric")) {
+            LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasGraniaMetric"));
+            if (m != null) table.czasGraniaMetric = m;
+        }
+
+        if (obj.has("czasNaukiLabel") && !obj.isNull("czasNaukiLabel")) {
+            table.setCzasNaukiLabel(obj.optString("czasNaukiLabel", DEFAULT_CZAS_NAUKI_LABEL));
+        }
+        if (obj.has("czasHobbyLabel") && !obj.isNull("czasHobbyLabel")) {
+            table.setCzasHobbyLabel(obj.optString("czasHobbyLabel", DEFAULT_CZAS_HOBBY_LABEL));
+        }
+        if (obj.has("czytanieStronLabel") && !obj.isNull("czytanieStronLabel")) {
+            table.setCzytanieStronLabel(obj.optString("czytanieStronLabel", DEFAULT_CZYTANIE_STRON_LABEL));
+        }
+        if (obj.has("czasGraniaLabel") && !obj.isNull("czasGraniaLabel")) {
+            table.setCzasGraniaLabel(obj.optString("czasGraniaLabel", DEFAULT_CZAS_GRANIA_LABEL));
+        }
+        if (obj.has("naukaGranieLabel") && !obj.isNull("naukaGranieLabel")) {
+            table.setNaukaGranieLabel(obj.optString("naukaGranieLabel", DEFAULT_NAUKA_GRANIE_LABEL));
+        }
+        if (obj.has("roznicaLabel") && !obj.isNull("roznicaLabel")) {
+            table.setRoznicaLabel(obj.optString("roznicaLabel", DEFAULT_ROZNICA_LABEL));
+        }
+        if (obj.has("naukaSectionLabel") && !obj.isNull("naukaSectionLabel")) {
+            table.setNaukaSectionLabel(obj.optString("naukaSectionLabel", DEFAULT_NAUKA_SECTION_LABEL));
+        }
+        return table;
+    }
+}

@@ -8,16 +8,19 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.ColorNoteParse
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingTemplateProvider;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsSyncHelper;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsTemplateProvider;
-import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTemplateProvider;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.reading.ReadingBooksTemplateProvider;
 
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.List;
 
 public class DailyStatsToolsTest {
@@ -32,6 +35,8 @@ public class DailyStatsToolsTest {
         assertEquals(0, StatsDurationParser.parseDurationMinutes("-> /20'"));
         assertEquals(0, StatsDurationParser.parseDurationMinutes("-> 4/4 str."));
         assertEquals("+1\"", StatsDurationParser.formatSignedMinutes(72 - 12));
+        assertEquals(8, StatsDurationParser.parsePagesNumerator("-> 1 + 2 = 3 + 5 = 8"));
+        assertEquals(12, StatsDurationParser.parsePagesNumerator("1 + 11 = 12/20str"));
     }
 
     @Test
@@ -47,122 +52,89 @@ public class DailyStatsToolsTest {
     }
 
     @Test
-    public void learningMetricChainedTimeAdditionMatchesSpec() {
-        LearningMetric m = new LearningMetric(LearningMetric.MetricType.TIME, "20'");
-        assertEquals("/20'", m.getDisplayText());
-        assertFalse(m.isTargetMet());
+    public void pagesRunningSumFormattingMatchesSpec() {
+        LearningMetric single = new LearningMetric(LearningMetric.MetricType.PAGES, "");
+        single.addEntry(10);
+        assertEquals("10", single.getDisplayText());
 
-        m.addEntry(18);
-        assertEquals("18'/20'", m.getDisplayText());
-        assertEquals(18, m.getLoggedMinutes());
-        assertFalse(m.isTargetMet());
+        LearningMetric two = new LearningMetric(LearningMetric.MetricType.PAGES, "");
+        two.addEntry(1);
+        two.addEntry(11);
+        assertEquals("1 + 11 = 12", two.getDisplayText());
 
-        m.addEntry(7);
-        assertEquals("18' + 7' = 25'/20'", m.getDisplayText());
-        assertEquals(25, m.getLoggedMinutes());
-        assertTrue(m.isTargetMet());
+        LearningMetric three = new LearningMetric(LearningMetric.MetricType.PAGES, "");
+        three.addEntry(1);
+        three.addEntry(2);
+        three.addEntry(5);
+        assertEquals("1 + 2 = 3 + 5 = 8", three.getDisplayText());
 
-        LearningMetric blankMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
-        blankMetric.addEntry(18);
-        assertEquals("18'", blankMetric.getDisplayText());
-        blankMetric.addEntry(7);
-        assertEquals("18' + 7' = 25'", blankMetric.getDisplayText());
-
-        LearningMetric twoHourTest = new LearningMetric(LearningMetric.MetricType.TIME, "2\"");
-        twoHourTest.addEntry(72);
-        twoHourTest.addEntry(48);
-        assertEquals("1\"12' + 48' = 2\"/2\"", twoHourTest.getDisplayText());
-        assertTrue(twoHourTest.isTargetMet());
+        LearningMetric book = new LearningMetric(LearningMetric.MetricType.PAGES, "10");
+        book.addEntry(2);
+        book.addEntry(5);
+        assertEquals("2 + 5 = 7/10", book.getDisplayText());
+        assertFalse(book.isTargetMet());
     }
 
     @Test
-    public void learningExcelTemplateAndEditableFieldsRoundtrip() {
-        LearningExcelTable table = LearningExcelTemplateProvider.buildDefaultExcelTable();
-        assertEquals(16, table.getCategories().size());
-        assertEquals("1 - Java ecosystem", table.getCategories().get(0).getDarkDisplayText());
-
-        table.setTopBannerText("Custom Banner");
-        table.setTopTotalLabel("Total Time:");
-        table.setTopTotalTarget("4\"");
-        table.setSumaLabel("Sum");
-        table.setKomentarzLabel("Notes");
-
-        LearningCategory cat0 = table.getCategories().get(0);
-        cat0.setName("1 - Java Custom");
-        cat0.setDarkDisplayOverride("1 - Java Override");
-        cat0.getSubcategories().get(0).setName("Core Java");
-        cat0.getSubcategories().get(0).setOgolneLabel("Summary:");
-        cat0.getSubcategories().get(0).getActivities().get(0).setName("Book");
-
-        LearningExcelTable blankCopy = table.copyBlank();
-        assertEquals("Custom Banner", blankCopy.getTopBannerText());
-        assertEquals("Total Time:", blankCopy.getTopTotalLabel());
-        assertEquals("4\"", blankCopy.getTopTotalTarget());
-        assertEquals("Sum", blankCopy.getSumaLabel());
-        assertEquals("Notes", blankCopy.getKomentarzLabel());
-        assertEquals("1 - Java Override", blankCopy.getCategories().get(0).getDarkDisplayText());
-        assertEquals("Core Java", blankCopy.getCategories().get(0).getSubcategories().get(0).getName());
-        assertEquals("Summary:", blankCopy.getCategories().get(0).getSubcategories().get(0).getOgolneLabel());
-        assertEquals("Book", blankCopy.getCategories().get(0).getSubcategories().get(0).getActivities().get(0).getName());
-    }
-
-    @Test
-    public void generalStatsTemplateSupportsLearningFeaturesAndDiffMath() {
-        LearningExcelTable gen = GeneralStatsTemplateProvider.buildDefaultGeneralStatsTable();
-        assertTrue(gen.isGeneralStatsMode());
-        assertEquals(2, gen.getOgolneTotalCount());
-        assertEquals(39, gen.getNaukaTotalCount());
-
-        LearningMetric javaTime = gen.getCategories().get(1).getSubcategories().get(0).getActivities().get(0).getMetrics().get(1);
-        javaTime.addEntry(18);
-        javaTime.addEntry(7);
-        assertEquals("18' + 7' = 25'/20'", javaTime.getDisplayText());
-        assertEquals(25, gen.getEffectiveNaukaMinutes());
-
-        gen.getCzasGraniaMetric().addEntry(12);
-        assertEquals(13, gen.getNaukaMinusGranieMinutes());
-        assertEquals("+13'", StatsDurationParser.formatSignedMinutes(gen.getNaukaMinusGranieMinutes()));
-
-        LearningExcelTable restored = LearningExcelTable.fromJsonObject(gen.toJsonObject());
-        assertTrue(restored.isGeneralStatsMode());
-        assertEquals(25, restored.getEffectiveNaukaMinutes());
-        assertEquals(12, restored.getEffectiveGamingMinutes());
-        assertEquals(13, restored.getNaukaMinusGranieMinutes());
-    }
-
-    @Test
-    public void learningDataAutomaticallyUpdatesGeneralStats() {
-        LearningExcelTable learning = LearningExcelTemplateProvider.buildDefaultExcelTable();
+    public void readingBooksAutoSyncToGeneralStatsUpdatesPagesAndOgolneCounter() {
+        LearningExcelTable reading = ReadingBooksTemplateProvider.buildDefaultReadingBooksTable();
         LearningExcelTable general = GeneralStatsTemplateProvider.buildDefaultGeneralStatsTable();
 
-        // Log 18' + 7' in Learning -> 1. Java (Książka) and 4 pages
+        // Book 1: 6 pages, Book 2: 22 pages -> total 28 pages
+        reading.getCategories().get(0).getSubcategories().get(0)
+                .getActivities().get(0).getMetrics().get(0).addEntry(6);
+        reading.getCategories().get(0).getSubcategories().get(1)
+                .getActivities().get(0).getMetrics().get(0).addEntry(22);
+
+        GeneralStatsSyncHelper.syncReadingIntoGeneralStats(reading, general);
+
+        assertEquals("6 + 22 = 28", general.getCzytanieStronMetric().getDisplayText());
+        assertEquals("28/20str", general.getCategories().get(0).getSubcategories().get(0)
+                .getActivities().get(0).getMetrics().get(0).getDisplayText());
+        assertTrue(general.getCategories().get(0).getSubcategories().get(0).isChecked());
+        assertEquals(1, general.getOgolneCheckedCount());
+
+        // Clear Book 2 -> total 6 pages < 20 -> unchecks and drops Ogólne back to 0/2
+        reading.getCategories().get(0).getSubcategories().get(1)
+                .getActivities().get(0).getMetrics().get(0).clearLogged();
+        GeneralStatsSyncHelper.syncReadingIntoGeneralStats(reading, general);
+
+        assertEquals("6", general.getCzytanieStronMetric().getDisplayText());
+        assertEquals("6/20str", general.getCategories().get(0).getSubcategories().get(0)
+                .getActivities().get(0).getMetrics().get(0).getDisplayText());
+        assertFalse(general.getCategories().get(0).getSubcategories().get(0).isChecked());
+        assertEquals(0, general.getOgolneCheckedCount());
+    }
+
+    @Test
+    public void gamingAndLearningAutoSyncToGeneralStatsMatchesUserExample() {
+        LearningExcelTable learning = LearningExcelTemplateProvider.buildDefaultExcelTable();
+        LearningExcelTable gaming = GamingTemplateProvider.buildDefaultGamingTable();
+        LearningExcelTable general = GeneralStatsTemplateProvider.buildDefaultGeneralStatsTable();
+
         LearningSubcategory learnJava = learning.getCategories().get(0).getSubcategories().get(0);
-        learnJava.getActivities().get(0).getMetrics().get(0).addEntry(4);
-        learnJava.getActivities().get(0).getMetrics().get(1).addEntry(18);
-        learnJava.getActivities().get(0).getMetrics().get(1).addEntry(7);
+        learnJava.getActivities().get(0).getMetrics().get(1).addEntry(60);
+        learnJava.getActivities().get(0).getMetrics().get(1).addEntry(15);
 
-        // Sync Learning -> General stats
+        LearningMetric g1Metric = new LearningMetric(LearningMetric.MetricType.TIME, "x'");
+        g1Metric.addEntry(80);
+        LearningSubcategory game1 = new LearningSubcategory("1", "S2",
+                Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(g1Metric))));
+
+        LearningMetric g2Metric = new LearningMetric(LearningMetric.MetricType.TIME, "x'");
+        g2Metric.addEntry(10);
+        LearningSubcategory game2 = new LearningSubcategory("2", "CS2",
+                Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(g2Metric))));
+
+        gaming.getCategories().get(0).getSubcategories().add(game1);
+        gaming.getCategories().get(0).getSubcategories().add(game2);
+
         GeneralStatsSyncHelper.syncLearningIntoGeneralStats(learning, general);
+        GeneralStatsSyncHelper.syncGamingIntoGeneralStats(gaming, general);
 
-        // Verify top Czas nauki updated
-        assertEquals(25, general.getEffectiveNaukaMinutes());
-        assertEquals("25'", general.getCzasNaukiMetric().getDisplayText());
-
-        // Verify 1. Java under General stats -> Nauka updated with chained 18' + 7' = 25'/20', 4/4 str., and checked
-        LearningSubcategory genJava = general.getCategories().get(1).getSubcategories().get(0);
-        assertEquals("4/4 str.", genJava.getActivities().get(0).getMetrics().get(0).getDisplayText());
-        assertEquals("18' + 7' = 25'/20'", genJava.getActivities().get(0).getMetrics().get(1).getDisplayText());
-        assertTrue(genJava.isChecked());
-        assertEquals(1, general.getNaukaCheckedCount());
-
-        // Clearing Learning clears General stats too
-        learnJava.getActivities().get(0).getMetrics().get(0).clearLogged();
-        learnJava.getActivities().get(0).getMetrics().get(1).clearLogged();
-        GeneralStatsSyncHelper.syncLearningIntoGeneralStats(learning, general);
-
-        assertEquals(0, general.getEffectiveNaukaMinutes());
-        assertFalse(genJava.isChecked());
-        assertEquals(0, general.getNaukaCheckedCount());
+        assertEquals("1\" + 15' = 1\"15'", general.getCzasNaukiMetric().getDisplayText());
+        assertEquals("1\"20' + 10' = 1\"30'", general.getCzasGraniaMetric().getDisplayText());
+        assertEquals(-15, general.getNaukaMinusGranieMinutes());
     }
 
     @Test

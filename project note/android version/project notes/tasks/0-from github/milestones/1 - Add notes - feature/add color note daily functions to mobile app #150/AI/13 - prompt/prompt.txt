@@ -1,0 +1,19 @@
+everything works but here not
+
+Ogólne
+- - -> 0/2
+
+on this screenshot should be:
+
+Ogólne
+- - -> 1/2
+
+
+
+1. Czytanie książek -> /20str
+
+on this screenshot should be:
+
+1. Czytanie książek -> 28/20str
+
+fix it

@@ -161,6 +161,16 @@ public class LearningMetric {
         if (entries.size() == 1) {
             return formatTerm(entries.get(0));
         }
+        if (type == MetricType.PAGES) {
+            int sum = entries.get(0);
+            StringBuilder sb = new StringBuilder(formatTerm(sum));
+            for (int i = 1; i < entries.size(); i++) {
+                int val = entries.get(i);
+                sum += val;
+                sb.append(" + ").append(formatTerm(val)).append(" = ").append(formatTerm(sum));
+            }
+            return sb.toString();
+        }
         StringBuilder sb = new StringBuilder();
         int sum = 0;
         for (int i = 0; i < entries.size(); i++) {
@@ -225,7 +235,8 @@ public class LearningMetric {
                 list.add(arr.optInt(i, 0));
             }
         }
-        String custom = obj.has("customText") ? obj.optString("customText", null) : null;
+        String custom = (!obj.has("customText") || obj.isNull("customText"))
+                ? null : obj.optString("customText", null);
         return new LearningMetric(id, type, target, list, custom);
     }
 }

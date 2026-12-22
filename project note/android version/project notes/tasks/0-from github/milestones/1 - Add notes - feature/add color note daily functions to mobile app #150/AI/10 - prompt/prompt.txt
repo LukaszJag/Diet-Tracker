@@ -1,0 +1,50 @@
+now Reading books:
+
+I want to add pages that is read in day and sum in:
+
+Łączna ilość stron:
+-> /20
+
+and add pages to books:
+example:
+
+3. "Przypadki Robinsona Kruzoe"
+-> 2 + 5 = 7/10
+
+
+and it will pass to general stats like this:
+
+here in Ilość przeczytanych stron::
+
+Czas nauki:
+-> 
+Czas hobby:
+-> 
+Ilość przeczytanych stron:
+-> 
+Czas grania:
+-> 
+
+
+here:
+
+1. Czytanie książek -> /20str
+
+and afer reach 20 
+increase by one emaple form 0 to 1:
+Ogólne
+- - -> 1/2
+
+
+pages will be save like this:
+
+1 + 11 = 12
+
+or
+
+10
+
+or
+
+1 + 2 = 3 + 5 = 8
+

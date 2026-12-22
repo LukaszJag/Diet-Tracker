@@ -1,0 +1,3 @@
+now I have save all of tree part by click button, now give me script that merge this file to one script here is path of this file:
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\project note\android version\project notes\tasks\0-from github\milestones\1 - Add notes - feature\add color note daily functions to mobile app #150\AI\11 - prompt
+

@@ -57,10 +57,11 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
     private static final int TYPE_DARK_FOOTER_SUMA = 15;
     private static final int TYPE_DARK_FOOTER_KOMENTARZ = 16;
 
-    // General stats specific blocks
     private static final int TYPE_GENERAL_TIME_SUMMARY = 20;
     private static final int TYPE_GENERAL_NAUKA_GRANIE = 21;
     private static final int TYPE_GENERAL_NAUKA_SECTION_HEADER = 22;
+    private static final int TYPE_GAMING_EMPTY_HINT = 23;
+    private static final int TYPE_READING_EMPTY_HINT = 24;
 
     public interface OnExcelInteractionListener {
         void onToggleCategoryCollapse(LearningCategory category);
@@ -80,6 +81,8 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
         void onSumaClicked();
         void onSumaEditClicked();
         void onKomentarzClicked();
+        void onGamingAddGameClicked();
+        void onReadingAddBookClicked();
     }
 
     private static class DisplayRow {
@@ -121,9 +124,10 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
 
     public void rebuildDisplayRows() {
         displayRows.clear();
+        boolean isExcel = (uiStyleMode == DailyStatsStorage.STYLE_EXCEL_COLORS);
 
         if (table.isGeneralStatsMode()) {
-            if (uiStyleMode != DailyStatsStorage.STYLE_EXCEL_COLORS) {
+            if (!isExcel) {
                 displayRows.add(new DisplayRow(TYPE_DARK_TOP_BANNER, null, null));
             }
             displayRows.add(new DisplayRow(TYPE_DARK_TOP_DATE, null, null));
@@ -131,8 +135,6 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             displayRows.add(new DisplayRow(TYPE_GENERAL_NAUKA_GRANIE, null, null));
 
             boolean emittedNaukaHeader = false;
-            boolean isExcel = (uiStyleMode == DailyStatsStorage.STYLE_EXCEL_COLORS);
-
             for (LearningCategory cat : table.getCategories()) {
                 if (cat.getNumber() > 0 && !emittedNaukaHeader) {
                     emittedNaukaHeader = true;
@@ -151,7 +153,35 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
                     isExcel ? TYPE_EXCEL_FOOTER_SUMA : TYPE_DARK_FOOTER_SUMA, null, null));
             displayRows.add(new DisplayRow(
                     isExcel ? TYPE_EXCEL_FOOTER_KOMENTARZ : TYPE_DARK_FOOTER_KOMENTARZ, null, null));
-        } else if (uiStyleMode == DailyStatsStorage.STYLE_EXCEL_COLORS) {
+        } else if (table.isGamingMode() || table.isReadingMode()) {
+            if (!isExcel) {
+                displayRows.add(new DisplayRow(TYPE_DARK_TOP_BANNER, null, null));
+            }
+            displayRows.add(new DisplayRow(TYPE_DARK_TOP_DATE, null, null));
+            displayRows.add(new DisplayRow(TYPE_DARK_TOP_TOTAL, null, null));
+
+            boolean anyItems = false;
+            for (LearningCategory cat : table.getCategories()) {
+                if (isExcel) {
+                    displayRows.add(new DisplayRow(TYPE_EXCEL_CATEGORY_HEADER, cat, null));
+                }
+                if (!cat.isCollapsed() || !isExcel) {
+                    for (LearningSubcategory sub : cat.getSubcategories()) {
+                        anyItems = true;
+                        displayRows.add(new DisplayRow(
+                                isExcel ? TYPE_EXCEL_SUBCATEGORY_CARD : TYPE_DARK_SUBCATEGORY, cat, sub));
+                    }
+                }
+            }
+            if (!anyItems) {
+                displayRows.add(new DisplayRow(
+                        table.isReadingMode() ? TYPE_READING_EMPTY_HINT : TYPE_GAMING_EMPTY_HINT, null, null));
+            }
+            displayRows.add(new DisplayRow(
+                    isExcel ? TYPE_EXCEL_FOOTER_SUMA : TYPE_DARK_FOOTER_SUMA, null, null));
+            displayRows.add(new DisplayRow(
+                    isExcel ? TYPE_EXCEL_FOOTER_KOMENTARZ : TYPE_DARK_FOOTER_KOMENTARZ, null, null));
+        } else if (isExcel) {
             for (LearningCategory cat : table.getCategories()) {
                 displayRows.add(new DisplayRow(TYPE_EXCEL_CATEGORY_HEADER, cat, null));
                 if (!cat.isCollapsed()) {
@@ -235,10 +265,6 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             bindDarkSimpleRow((DarkSimpleRowVH) holder, row);
         }
     }
-
-    // =========================================================================
-    // GENERAL STATS SUMMARY BLOCKS
-    // =========================================================================
 
     private void bindGeneralTimeSummaryBlock(GeneralSummaryVH h) {
         Context ctx = h.itemView.getContext();
@@ -397,10 +423,6 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
         h.btnMenu.setOnClickListener(editAction);
     }
 
-    // =========================================================================
-    // DARK COLORNOTE (AND APP THEME) STYLE BINDERS
-    // =========================================================================
-
     private void bindDarkSimpleRow(DarkSimpleRowVH h, DisplayRow row) {
         Context ctx = h.itemView.getContext();
         boolean isExcel = (uiStyleMode == DailyStatsStorage.STYLE_EXCEL_COLORS);
@@ -457,18 +479,43 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             };
             h.itemView.setOnClickListener(editDate);
             h.btnMenu.setOnClickListener(editDate);
+        } else if (type == TYPE_GAMING_EMPTY_HINT) {
+            h.btnMenu.setVisibility(View.GONE);
+            h.tvText.setText("No games added yet — tap here or \"+ Add Game\" to add a game (e.g. 1. CS2 -> /x')");
+            h.tvText.setTextColor(accentColor);
+            h.itemView.setOnClickListener(v -> {
+                if (listener != null) listener.onGamingAddGameClicked();
+            });
+        } else if (type == TYPE_READING_EMPTY_HINT) {
+            h.btnMenu.setVisibility(View.GONE);
+            h.tvText.setText("No books added yet — tap here or \"+ Add Book\" to add a book");
+            h.tvText.setTextColor(accentColor);
+            h.itemView.setOnClickListener(v -> {
+                if (listener != null) listener.onReadingAddBookClicked();
+            });
         } else if (type == TYPE_DARK_TOP_TOTAL) {
-            int mins = table.getTotalMinutes();
-            String valStr = mins > 0 ? StatsDurationParser.formatMinutes(mins) : "";
+            if (isExcel) {
+                h.itemView.setBackgroundColor(Color.parseColor("#FFF9D6"));
+                h.tvText.setTextColor(Color.parseColor("#111111"));
+                h.btnMenu.setColorFilter(Color.parseColor("#555555"));
+            }
+            boolean isReading = table.isReadingMode();
+            int totalVal = isReading ? table.getTotalPages() : table.getTotalMinutes();
+            String valStr = isReading
+                    ? table.getFormattedPagesExpression()
+                    : (table.isGamingMode()
+                        ? table.getFormattedTimeExpression()
+                        : (totalVal > 0 ? StatsDurationParser.formatMinutes(totalVal) : ""));
             String tgt = table.getTopTotalTarget();
             String line2 = "-> " + valStr + (tgt.isEmpty() ? "" : "/" + tgt);
             String full = table.getTopTotalLabel() + "\n" + line2;
 
-            if (mins > 0) {
+            if (totalVal > 0) {
                 SpannableString span = new SpannableString(full);
                 int idx = full.indexOf(valStr);
                 if (idx >= 0) {
-                    span.setSpan(new ForegroundColorSpan(accentColor), idx, idx + valStr.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    int spanColor = isExcel ? Color.parseColor("#0D520D") : accentColor;
+                    span.setSpan(new ForegroundColorSpan(spanColor), idx, idx + valStr.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
                 h.tvText.setText(span);
             } else {
@@ -541,16 +588,26 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
                 if (listener != null) listener.onCategoryMenuClicked(v, cat);
             });
         } else if (type == TYPE_DARK_FOOTER_SUMA) {
+            boolean isReading = table.isReadingMode();
             int mins = table.isGeneralStatsMode() ? table.getNaukaSubcategoriesMinutes() : table.getTotalMinutes();
             int pages = table.getTotalPages();
             String tgt = table.getTopTotalTarget();
-            String valStr = (mins > 0 ? StatsDurationParser.formatMinutes(mins) : "0'") + (tgt.isEmpty() ? "" : "/" + tgt);
-            if (pages > 0) valStr += "  (" + pages + " str.)";
+            String valStr;
+            if (isReading) {
+                String pExpr = pages > 0 ? table.getFormattedPagesExpression() : "0";
+                valStr = pExpr + (tgt.isEmpty() ? "" : "/" + tgt) + " str.";
+            } else {
+                String expr = (table.isGamingMode() && mins > 0)
+                        ? table.getFormattedTimeExpression()
+                        : (mins > 0 ? StatsDurationParser.formatMinutes(mins) : "0'");
+                valStr = expr + (tgt.isEmpty() ? "" : "/" + tgt);
+                if (pages > 0) valStr += "  (" + pages + " str.)";
+            }
             String label = table.getSumaLabel();
             String full = (label.endsWith(":") ? label : label + ":") + "\n-> " + valStr;
             SpannableString span = new SpannableString(full);
             int idx = full.indexOf(valStr);
-            if (idx >= 0 && mins > 0) {
+            if (idx >= 0 && (mins > 0 || (isReading && pages > 0))) {
                 span.setSpan(new ForegroundColorSpan(accentColor), idx, idx + valStr.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             h.tvText.setText(span);
@@ -590,12 +647,13 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
         h.divider.setBackgroundColor(dividerColor);
 
         String subTitle;
+        String suffix = (table.isGamingMode() || table.isReadingMode()) ? "" : ":";
         if (sub.getName().trim().isEmpty()) {
             subTitle = sub.getNumber();
         } else if (sub.getNumber().trim().isEmpty()) {
-            subTitle = sub.getName() + ":";
+            subTitle = sub.getName() + suffix;
         } else {
-            subTitle = sub.getNumber() + ". " + sub.getName() + ":";
+            subTitle = sub.getNumber() + ". " + sub.getName() + suffix;
         }
 
         h.tvTitle.setText(subTitle);
@@ -706,7 +764,10 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
 
         int subMins = sub.getTotalMinutes();
         int subPages = sub.getTotalPages();
-        boolean showOgolne = (subMins > 0 || subPages > 0) && (!table.isGeneralStatsMode() || acts.size() > 1);
+        boolean showOgolne = (subMins > 0 || subPages > 0)
+                && !table.isGamingMode()
+                && !table.isReadingMode()
+                && (!table.isGeneralStatsMode() || acts.size() > 1);
         if (showOgolne) {
             String ogLabel = sub.getOgolneLabel();
             StringBuilder sb = new StringBuilder(ogLabel.endsWith(":") ? ogLabel : ogLabel + ":");
@@ -727,10 +788,6 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             h.tvSummary.setOnClickListener(null);
         }
     }
-
-    // =========================================================================
-    // EXCEL GRID COLOR STYLE BINDERS
-    // =========================================================================
 
     private void bindExcelCategoryHeader(CategoryHeaderVH h, LearningCategory cat) {
         int bgColor = safeParseColor(cat.getBgColorHex(), Color.GRAY);
@@ -933,10 +990,19 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             int totalPages = table.getTotalPages();
             String tgt = table.getTopTotalTarget();
             StringBuilder sb = new StringBuilder();
-            sb.append(totalMins > 0 ? StatsDurationParser.formatMinutes(totalMins) : "0'");
-            if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
-            if (totalPages > 0) {
-                sb.append("  (").append(totalPages).append(" str.)");
+            if (table.isReadingMode()) {
+                sb.append(totalPages > 0 ? table.getFormattedPagesExpression() : "0");
+                if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
+                sb.append(" str.");
+            } else {
+                String expr = (table.isGamingMode() && totalMins > 0)
+                        ? table.getFormattedTimeExpression()
+                        : (totalMins > 0 ? StatsDurationParser.formatMinutes(totalMins) : "0'");
+                sb.append(expr);
+                if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
+                if (totalPages > 0) {
+                    sb.append("  (").append(totalPages).append(" str.)");
+                }
             }
             h.tvValue.setText(sb.toString());
             h.itemView.setOnClickListener(v -> {

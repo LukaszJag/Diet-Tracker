@@ -40,6 +40,7 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSecti
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsTemplateProvider;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsSyncHelper;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
@@ -48,6 +49,7 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.Learn
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.reading.ReadingBooksStorage;
 import com.lukaszjag.diet_tracker_android.tools.date_tools.MyDate;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
@@ -98,12 +100,16 @@ public class DailyStatsActivity extends AppCompatActivity {
     private RecyclerView structuredRecyclerView;
     private LearningExcelAdapter generalAdapter;
     private LearningExcelAdapter learningAdapter;
+    private LearningExcelAdapter readingAdapter;
+    private LearningExcelAdapter gamingAdapter;
 
     private String currentSqlDate;
     private DailyStatSection activeSection = DailyStatSection.GENERAL_STATS;
     private List<DailyStatItem> currentItems = new ArrayList<>();
     private LearningExcelTable currentGeneralTable = new LearningExcelTable();
     private LearningExcelTable currentLearningTable = new LearningExcelTable();
+    private LearningExcelTable currentReadingTable = new LearningExcelTable();
+    private LearningExcelTable currentGamingTable = new LearningExcelTable();
 
     private final SimpleDateFormat sqlDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
     private final SimpleDateFormat displayDateFormat = new SimpleDateFormat("dd.MM.yy (EEE)", Locale.getDefault());
@@ -136,15 +142,24 @@ public class DailyStatsActivity extends AppCompatActivity {
     }
 
     private boolean isStructuredSection() {
-        return activeSection == DailyStatSection.GENERAL_STATS || activeSection == DailyStatSection.LEARNING;
+        return activeSection == DailyStatSection.GENERAL_STATS
+                || activeSection == DailyStatSection.LEARNING
+                || activeSection == DailyStatSection.READING_BOOKS
+                || activeSection == DailyStatSection.GAMING;
     }
 
     private LearningExcelTable getActiveTable() {
-        return activeSection == DailyStatSection.GENERAL_STATS ? currentGeneralTable : currentLearningTable;
+        if (activeSection == DailyStatSection.GENERAL_STATS) return currentGeneralTable;
+        if (activeSection == DailyStatSection.READING_BOOKS) return currentReadingTable;
+        if (activeSection == DailyStatSection.GAMING) return currentGamingTable;
+        return currentLearningTable;
     }
 
     private LearningExcelAdapter getActiveStructuredAdapter() {
-        return activeSection == DailyStatSection.GENERAL_STATS ? generalAdapter : learningAdapter;
+        if (activeSection == DailyStatSection.GENERAL_STATS) return generalAdapter;
+        if (activeSection == DailyStatSection.READING_BOOKS) return readingAdapter;
+        if (activeSection == DailyStatSection.GAMING) return gamingAdapter;
+        return learningAdapter;
     }
 
     private void initViews() {
@@ -183,12 +198,18 @@ public class DailyStatsActivity extends AppCompatActivity {
         structuredRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         generalAdapter = new LearningExcelAdapter();
         learningAdapter = new LearningExcelAdapter();
+        readingAdapter = new LearningExcelAdapter();
+        gamingAdapter = new LearningExcelAdapter();
     }
 
     private void setupListeners() {
         btnBack.setOnClickListener(v -> finish());
         btnAddItem.setOnClickListener(v -> {
-            if (isStructuredSection()) {
+            if (activeSection == DailyStatSection.GAMING) {
+                showAddGameDialog();
+            } else if (activeSection == DailyStatSection.READING_BOOKS) {
+                showAddBookDialog();
+            } else if (isStructuredSection()) {
                 showStructuredAddChooserDialog();
             } else {
                 showEditItemDialog(-1, null, true);
@@ -222,6 +243,10 @@ public class DailyStatsActivity extends AppCompatActivity {
                 showSyncGeneralStatsDialog();
             } else if (activeSection == DailyStatSection.LEARNING) {
                 toggleCollapseAllCategories();
+            } else if (activeSection == DailyStatSection.READING_BOOKS) {
+                showAddBookDialog();
+            } else if (activeSection == DailyStatSection.GAMING) {
+                showAddGameDialog();
             } else {
                 recalculateCurrentSectionHeader();
             }
@@ -271,7 +296,8 @@ public class DailyStatsActivity extends AppCompatActivity {
             @Override
             public void onMetricClicked(LearningCategory category, LearningSubcategory subcategory,
                                         LearningActivityRow activity, LearningMetric metric) {
-                String path = category.getName() + " > " + subcategory.getNumber()
+                String path = (category.getName().isEmpty() ? activeSection.getDisplayName() : category.getName())
+                        + " > " + subcategory.getNumber()
                         + (subcategory.getName().isEmpty() ? "" : ". " + subcategory.getName())
                         + (activity.getName().isEmpty() ? "" : " > " + activity.getName());
                 showAddMetricDialog(path, metric);
@@ -305,7 +331,13 @@ public class DailyStatsActivity extends AppCompatActivity {
 
             @Override
             public void onSubcategoryLongPressed(LearningCategory category, LearningSubcategory subcategory) {
-                showSubcategoryActionsDialog(category, subcategory);
+                if (activeSection == DailyStatSection.GAMING) {
+                    showGamingActionsDialog(category, subcategory);
+                } else if (activeSection == DailyStatSection.READING_BOOKS) {
+                    showReadingBookActionsDialog(category, subcategory);
+                } else {
+                    showSubcategoryActionsDialog(category, subcategory);
+                }
             }
 
             @Override
@@ -333,10 +365,22 @@ public class DailyStatsActivity extends AppCompatActivity {
             public void onKomentarzClicked() {
                 showEditCommentDialog();
             }
+
+            @Override
+            public void onGamingAddGameClicked() {
+                showAddGameDialog();
+            }
+
+            @Override
+            public void onReadingAddBookClicked() {
+                showAddBookDialog();
+            }
         };
 
         generalAdapter.setListener(structuredListener);
         learningAdapter.setListener(structuredListener);
+        readingAdapter.setListener(structuredListener);
+        gamingAdapter.setListener(structuredListener);
     }
 
     private void shiftDate(int deltaDays) {
@@ -373,11 +417,35 @@ public class DailyStatsActivity extends AppCompatActivity {
             recyclerView.setVisibility(View.GONE);
             structuredRecyclerView.setVisibility(View.VISIBLE);
             currentGeneralTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
-            if (!GeneralStatsStorage.hasSavedDay(this, currentSqlDate)
-                    && LearningExcelStorage.hasSavedDay(this, currentSqlDate)) {
-                LearningExcelTable lt = LearningExcelStorage.loadTable(this, currentSqlDate);
-                GeneralStatsSyncHelper.syncLearningIntoGeneralStats(lt, currentGeneralTable);
+
+            boolean updated = false;
+            if (LearningExcelStorage.hasSavedDay(this, currentSqlDate)
+                    && !currentGeneralTable.getCzasNaukiMetric().hasLoggedData()
+                    && currentGeneralTable.getNaukaCheckedCount() == 0) {
+                GeneralStatsSyncHelper.syncLearningIntoGeneralStats(
+                        LearningExcelStorage.loadTable(this, currentSqlDate), currentGeneralTable);
+                updated = true;
             }
+            if (ReadingBooksStorage.hasSavedDay(this, currentSqlDate)) {
+                LearningExcelTable rt = ReadingBooksStorage.loadTable(this, currentSqlDate);
+                if (rt.getTotalPages() > 0) {
+                    GeneralStatsSyncHelper.syncReadingIntoGeneralStats(rt, currentGeneralTable);
+                    updated = true;
+                }
+            } else if (currentGeneralTable.getCzytanieStronMetric().hasLoggedData()) {
+                GeneralStatsSyncHelper.syncSummaryPagesToOgolne(currentGeneralTable);
+                updated = true;
+            }
+            if (GamingStorage.hasSavedDay(this, currentSqlDate)
+                    && !currentGeneralTable.getCzasGraniaMetric().hasLoggedData()) {
+                GeneralStatsSyncHelper.syncGamingIntoGeneralStats(
+                        GamingStorage.loadTable(this, currentSqlDate), currentGeneralTable);
+                updated = true;
+            }
+            if (updated) {
+                GeneralStatsStorage.saveTable(this, currentSqlDate, currentGeneralTable);
+            }
+
             structuredRecyclerView.setAdapter(generalAdapter);
             generalAdapter.setTable(currentGeneralTable, currentSqlDate);
         } else if (activeSection == DailyStatSection.LEARNING) {
@@ -386,6 +454,18 @@ public class DailyStatsActivity extends AppCompatActivity {
             currentLearningTable = LearningExcelStorage.loadTable(this, currentSqlDate);
             structuredRecyclerView.setAdapter(learningAdapter);
             learningAdapter.setTable(currentLearningTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            recyclerView.setVisibility(View.GONE);
+            structuredRecyclerView.setVisibility(View.VISIBLE);
+            currentReadingTable = ReadingBooksStorage.loadTable(this, currentSqlDate);
+            structuredRecyclerView.setAdapter(readingAdapter);
+            readingAdapter.setTable(currentReadingTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.GAMING) {
+            recyclerView.setVisibility(View.GONE);
+            structuredRecyclerView.setVisibility(View.VISIBLE);
+            currentGamingTable = GamingStorage.loadTable(this, currentSqlDate);
+            structuredRecyclerView.setAdapter(gamingAdapter);
+            gamingAdapter.setTable(currentGamingTable, currentSqlDate);
         } else {
             structuredRecyclerView.setVisibility(View.GONE);
             recyclerView.setVisibility(View.VISIBLE);
@@ -405,6 +485,14 @@ public class DailyStatsActivity extends AppCompatActivity {
         if (activeSection == DailyStatSection.GENERAL_STATS) {
             GeneralStatsStorage.saveTable(this, currentSqlDate, currentGeneralTable);
             generalAdapter.rebuildDisplayRows();
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            ReadingBooksStorage.saveTable(this, currentSqlDate, currentReadingTable);
+            readingAdapter.rebuildDisplayRows();
+            syncReadingIntoGeneralStatsForCurrentDate();
+        } else if (activeSection == DailyStatSection.GAMING) {
+            GamingStorage.saveTable(this, currentSqlDate, currentGamingTable);
+            gamingAdapter.rebuildDisplayRows();
+            syncGamingIntoGeneralStatsForCurrentDate();
         } else {
             LearningExcelStorage.saveTable(this, currentSqlDate, currentLearningTable);
             learningAdapter.rebuildDisplayRows();
@@ -416,6 +504,20 @@ public class DailyStatsActivity extends AppCompatActivity {
     private void syncLearningIntoGeneralStatsForCurrentDate() {
         LearningExcelTable genTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
         GeneralStatsSyncHelper.syncLearningIntoGeneralStats(currentLearningTable, genTable);
+        GeneralStatsStorage.saveTable(this, currentSqlDate, genTable);
+        currentGeneralTable = genTable;
+    }
+
+    private void syncReadingIntoGeneralStatsForCurrentDate() {
+        LearningExcelTable genTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
+        GeneralStatsSyncHelper.syncReadingIntoGeneralStats(currentReadingTable, genTable);
+        GeneralStatsStorage.saveTable(this, currentSqlDate, genTable);
+        currentGeneralTable = genTable;
+    }
+
+    private void syncGamingIntoGeneralStatsForCurrentDate() {
+        LearningExcelTable genTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
+        GeneralStatsSyncHelper.syncGamingIntoGeneralStats(currentGamingTable, genTable);
         GeneralStatsStorage.saveTable(this, currentSqlDate, genTable);
         currentGeneralTable = genTable;
     }
@@ -457,14 +559,34 @@ public class DailyStatsActivity extends AppCompatActivity {
             StringBuilder info = new StringBuilder();
             info.append("Łączny czas: ").append(totalMins > 0 ? StatsDurationParser.formatMinutes(totalMins) : "0'");
             if (!tgt.isEmpty()) info.append("/").append(tgt);
-            if (totalPages > 0) {
-                info.append(" | ").append(totalPages).append(" str.");
-            }
+            if (totalPages > 0) info.append(" | ").append(totalPages).append(" str.");
             info.append(" | Logged: ").append(loggedCells).append(" (").append(savedTag).append(")");
             tvSectionStatsInfo.setText(info.toString());
 
             btnSecondaryAction.setVisibility(View.GONE);
             btnQuickAction.setText(areAllCategoriesCollapsed(currentLearningTable) ? "Expand All" : "Collapse All");
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            int totalPages = currentReadingTable.getTotalPages();
+            int bookCount = currentReadingTable.getTotalSubcategoryCount();
+            String savedTag = ReadingBooksStorage.hasSavedDay(this, currentSqlDate) ? "Saved" : "Template";
+            String tgt = currentReadingTable.getTopTotalTarget();
+            String expr = totalPages > 0 ? currentReadingTable.getFormattedPagesExpression() : "0";
+            tvSectionStatsInfo.setText(String.format(Locale.getDefault(),
+                    "Strony: %s%s | Books: %d (%s)",
+                    expr, tgt.isEmpty() ? "" : "/" + tgt, bookCount, savedTag));
+            btnSecondaryAction.setVisibility(View.GONE);
+            btnQuickAction.setText("+ Add Book");
+        } else if (activeSection == DailyStatSection.GAMING) {
+            int totalMins = currentGamingTable.getTotalMinutes();
+            int gameCount = currentGamingTable.getTotalSubcategoryCount();
+            String savedTag = GamingStorage.hasSavedDay(this, currentSqlDate) ? "Saved" : "Template";
+            String tgt = currentGamingTable.getTopTotalTarget();
+            String expr = totalMins > 0 ? currentGamingTable.getFormattedTimeExpression() : "0'";
+            tvSectionStatsInfo.setText(String.format(Locale.getDefault(),
+                    "Łączny czas: %s%s | Games: %d (%s)",
+                    expr, tgt.isEmpty() ? "" : "/" + tgt, gameCount, savedTag));
+            btnSecondaryAction.setVisibility(View.GONE);
+            btnQuickAction.setText("+ Add Game");
         } else {
             int checkedCount = 0;
             int totalTaskCount = 0;
@@ -509,6 +631,8 @@ public class DailyStatsActivity extends AppCompatActivity {
         adapter.setOriginalDarkStyle(isDarkMode);
         generalAdapter.setUiStyleMode(styleMode);
         learningAdapter.setUiStyleMode(styleMode);
+        readingAdapter.setUiStyleMode(styleMode);
+        gamingAdapter.setUiStyleMode(styleMode);
 
         if (isDarkMode) {
             int darkToolbar = Color.parseColor("#2B2B2B");
@@ -589,22 +713,12 @@ public class DailyStatsActivity extends AppCompatActivity {
         int styleMode = DailyStatsStorage.getUiStyleMode(this);
         boolean isDarkMode = (styleMode != DailyStatsStorage.STYLE_APP_THEME);
 
-        int activeBg = isDarkMode
-                ? Color.parseColor("#2A2A2A")
-                : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        int inactiveBg = isDarkMode
-                ? Color.parseColor("#181818")
-                : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
-        int activeBorder = isDarkMode
-                ? Color.parseColor("#4DB6AC")
-                : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        int inactiveBorder = isDarkMode
-                ? Color.parseColor("#2D2D2D")
-                : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_DIVIDER);
+        int activeBg = isDarkMode ? Color.parseColor("#2A2A2A") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        int inactiveBg = isDarkMode ? Color.parseColor("#181818") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
+        int activeBorder = isDarkMode ? Color.parseColor("#4DB6AC") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        int inactiveBorder = isDarkMode ? Color.parseColor("#2D2D2D") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_DIVIDER);
         int activeText = isDarkMode ? Color.parseColor("#4DB6AC") : Color.WHITE;
-        int inactiveText = isDarkMode
-                ? Color.parseColor("#A8A8A8")
-                : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int inactiveText = isDarkMode ? Color.parseColor("#A8A8A8") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
 
         for (Map.Entry<DailyStatSection, Button> entry : sectionButtons.entrySet()) {
             DailyStatSection sec = entry.getKey();
@@ -622,8 +736,24 @@ public class DailyStatsActivity extends AppCompatActivity {
         }
     }
 
+    private void styleDialogEditTexts(EditText... edits) {
+        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        for (EditText et : edits) {
+            ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        }
+    }
+
+    private void styleDialogLabels(TextView... labels) {
+        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        for (TextView tv : labels) {
+            tv.setTextColor(sText);
+        }
+    }
+
     // =========================================================================
-    // STRUCTURED SECTION DIALOGS (SHARED BY BOTH GENERAL STATS & LEARNING)
+    // STRUCTURED SECTION DIALOGS (GENERAL STATS, LEARNING, READING BOOKS, GAMING)
     // =========================================================================
 
     private void showEditGeneralSummaryLabelsDialog() {
@@ -634,21 +764,10 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setPadding(pad, pad, pad, pad);
         sv.addView(ll);
 
-        EditText etLearn = new EditText(this);
-        etLearn.setText(currentGeneralTable.getCzasNaukiLabel());
-        ll.addView(etLearn);
-
-        EditText etHobby = new EditText(this);
-        etHobby.setText(currentGeneralTable.getCzasHobbyLabel());
-        ll.addView(etHobby);
-
-        EditText etPages = new EditText(this);
-        etPages.setText(currentGeneralTable.getCzytanieStronLabel());
-        ll.addView(etPages);
-
-        EditText etGame = new EditText(this);
-        etGame.setText(currentGeneralTable.getCzasGraniaLabel());
-        ll.addView(etGame);
+        EditText etLearn = new EditText(this); etLearn.setText(currentGeneralTable.getCzasNaukiLabel()); ll.addView(etLearn);
+        EditText etHobby = new EditText(this); etHobby.setText(currentGeneralTable.getCzasHobbyLabel()); ll.addView(etHobby);
+        EditText etPages = new EditText(this); etPages.setText(currentGeneralTable.getCzytanieStronLabel()); ll.addView(etPages);
+        EditText etGame = new EditText(this); etGame.setText(currentGeneralTable.getCzasGraniaLabel()); ll.addView(etGame);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Edit Summary Labels")
@@ -664,11 +783,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        for (EditText et : new EditText[]{etLearn, etHobby, etPages, etGame}) ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        styleDialogEditTexts(etLearn, etHobby, etPages, etGame);
     }
 
     private void showEditNaukaGranieLabelsDialog() {
@@ -677,13 +792,8 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(pad, pad, pad, pad);
 
-        EditText etTop = new EditText(this);
-        etTop.setText(currentGeneralTable.getNaukaGranieLabel());
-        ll.addView(etTop);
-
-        EditText etDiff = new EditText(this);
-        etDiff.setText(currentGeneralTable.getRoznicaLabel());
-        ll.addView(etDiff);
+        EditText etTop = new EditText(this); etTop.setText(currentGeneralTable.getNaukaGranieLabel()); ll.addView(etTop);
+        EditText etDiff = new EditText(this); etDiff.setText(currentGeneralTable.getRoznicaLabel()); ll.addView(etDiff);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Edit Diff Labels")
@@ -697,12 +807,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        ThemeHelper.applyEditTextColors(etTop, pText, sText, accent);
-        ThemeHelper.applyEditTextColors(etDiff, pText, sText, accent);
+        styleDialogEditTexts(etTop, etDiff);
     }
 
     private void showEditNaukaSectionLabelDialog() {
@@ -722,9 +827,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        ThemeHelper.applyEditTextColors(et, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT));
+        styleDialogEditTexts(et);
     }
 
     private void showStructuredAddChooserDialog() {
@@ -736,13 +839,9 @@ public class DailyStatsActivity extends AppCompatActivity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Add to " + activeSection.getDisplayName())
                 .setItems(options, (d, which) -> {
-                    if (which == 0) {
-                        showAddActivityDialog(null, null);
-                    } else if (which == 1) {
-                        showAddSubcategoryDialog(null);
-                    } else if (which == 2) {
-                        showAddMainCategoryDialog();
-                    }
+                    if (which == 0) showAddActivityDialog(null, null);
+                    else if (which == 1) showAddSubcategoryDialog(null);
+                    else if (which == 2) showAddMainCategoryDialog();
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
@@ -766,24 +865,18 @@ public class DailyStatsActivity extends AppCompatActivity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(category.getName())
                 .setItems(options, (d, which) -> {
-                    if (which == 0) {
-                        showEditMainCategoryDialog(category);
-                    } else if (which == 1) {
-                        showAddSubcategoryDialog(category);
-                    } else if (which == 2) {
+                    if (which == 0) showEditMainCategoryDialog(category);
+                    else if (which == 1) showAddSubcategoryDialog(category);
+                    else if (which == 2) {
                         category.setCollapsed(!category.isCollapsed());
                         getActiveStructuredAdapter().rebuildDisplayRows();
                         updateHeaderAndSectionButtons();
-                    } else if (which == 3) {
-                        if (idx > 0) {
-                            Collections.swap(cats, idx, idx - 1);
-                            onStructuredTableMutated();
-                        }
-                    } else if (which == 4) {
-                        if (idx >= 0 && idx < cats.size() - 1) {
-                            Collections.swap(cats, idx, idx + 1);
-                            onStructuredTableMutated();
-                        }
+                    } else if (which == 3 && idx > 0) {
+                        Collections.swap(cats, idx, idx - 1);
+                        onStructuredTableMutated();
+                    } else if (which == 4 && idx >= 0 && idx < cats.size() - 1) {
+                        Collections.swap(cats, idx, idx + 1);
+                        onStructuredTableMutated();
                     } else if (which == 5) {
                         confirmDeleteMainCategory(category);
                     }
@@ -802,30 +895,19 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setPadding(pad, pad, pad, pad);
         sv.addView(ll);
 
-        TextView lblNum = new TextView(this);
-        lblNum.setText("Category Number:");
-        ll.addView(lblNum);
-
+        TextView lblNum = new TextView(this); lblNum.setText("Category Number:"); ll.addView(lblNum);
         EditText etNum = new EditText(this);
         etNum.setInputType(InputType.TYPE_CLASS_NUMBER);
         etNum.setText(String.valueOf(category.getNumber()));
         ll.addView(etNum);
 
-        TextView lblName = new TextView(this);
-        lblName.setText("Main Category Name:");
-        lblName.setPadding(0, pad / 2, 0, 0);
-        ll.addView(lblName);
-
+        TextView lblName = new TextView(this); lblName.setText("Main Category Name:"); lblName.setPadding(0, pad / 2, 0, 0); ll.addView(lblName);
         EditText etName = new EditText(this);
         etName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         etName.setText(category.getName());
         ll.addView(etName);
 
-        TextView lblDark = new TextView(this);
-        lblDark.setText("Dark List Header Text:");
-        lblDark.setPadding(0, pad / 2, 0, 0);
-        ll.addView(lblDark);
-
+        TextView lblDark = new TextView(this); lblDark.setText("Dark List Header Text:"); lblDark.setPadding(0, pad / 2, 0, 0); ll.addView(lblDark);
         final boolean[] darkManuallyEdited = {
                 category.getDarkDisplayOverride() != null && !category.getDarkDisplayOverride().trim().isEmpty()
         };
@@ -840,9 +922,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         etDark.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!updatingDarkFromCode[0]) {
-                    darkManuallyEdited[0] = true;
-                }
+                if (!updatingDarkFromCode[0]) darkManuallyEdited[0] = true;
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -855,9 +935,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                     if (n <= 0) n = category.getNumber();
                     String nm = etName.getText().toString().trim();
                     String clean = nm.replaceFirst("^\\d+\\s*[-\\u2013]\\s*", "");
-                    String nextAuto = n + " - " + clean;
                     updatingDarkFromCode[0] = true;
-                    etDark.setText(nextAuto);
+                    etDark.setText(n + " - " + clean);
                     updatingDarkFromCode[0] = false;
                 }
             }
@@ -866,11 +945,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         etNum.addTextChangedListener(autoSyncWatcher);
         etName.addTextChangedListener(autoSyncWatcher);
 
-        TextView lblColor = new TextView(this);
-        lblColor.setText("Excel Background Color (#HEX):");
-        lblColor.setPadding(0, pad / 2, 0, 0);
-        ll.addView(lblColor);
-
+        TextView lblColor = new TextView(this); lblColor.setText("Excel Background Color (#HEX):"); lblColor.setPadding(0, pad / 2, 0, 0); ll.addView(lblColor);
         EditText etColor = new EditText(this);
         etColor.setInputType(InputType.TYPE_CLASS_TEXT);
         etColor.setText(category.getBgColorHex());
@@ -881,19 +956,13 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .setView(sv)
                 .setPositiveButton("Save", (d, w) -> {
                     int newNum = parseSafeInt(etNum.getText().toString());
-                    if (newNum >= 0 && !etNum.getText().toString().trim().isEmpty()) {
-                        category.setNumber(newNum);
-                    }
+                    if (newNum >= 0 && !etNum.getText().toString().trim().isEmpty()) category.setNumber(newNum);
                     String newName = etName.getText().toString().trim();
                     if (!newName.isEmpty()) category.setName(newName);
 
                     String enteredDark = etDark.getText().toString().trim();
                     String expectedAuto = category.getAutoDarkDisplayText();
-                    if (enteredDark.isEmpty() || enteredDark.equals(expectedAuto)) {
-                        category.setDarkDisplayOverride(null);
-                    } else {
-                        category.setDarkDisplayOverride(enteredDark);
-                    }
+                    category.setDarkDisplayOverride(enteredDark.isEmpty() || enteredDark.equals(expectedAuto) ? null : enteredDark);
 
                     String hex = etColor.getText().toString().trim();
                     if (!hex.isEmpty()) {
@@ -906,9 +975,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 })
                 .setNeutralButton("Reset Auto", (d, w) -> {
                     int newNum = parseSafeInt(etNum.getText().toString());
-                    if (newNum >= 0 && !etNum.getText().toString().trim().isEmpty()) {
-                        category.setNumber(newNum);
-                    }
+                    if (newNum >= 0 && !etNum.getText().toString().trim().isEmpty()) category.setNumber(newNum);
                     String newName = etName.getText().toString().trim();
                     if (!newName.isEmpty()) category.setName(newName);
                     category.setDarkDisplayOverride(null);
@@ -918,12 +985,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        for (TextView tv : new TextView[]{lblNum, lblName, lblDark, lblColor}) tv.setTextColor(sText);
-        for (EditText et : new EditText[]{etNum, etName, etDark, etColor}) ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        styleDialogLabels(lblNum, lblName, lblDark, lblColor);
+        styleDialogEditTexts(etNum, etName, etDark, etColor);
     }
 
     private void showAddMainCategoryDialog() {
@@ -941,12 +1004,12 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.addView(etNum);
 
         EditText etName = new EditText(this);
-        etName.setHint("Main Category name (e.g. " + nextNum + " - Architecture)");
+        etName.setHint("Main Category name");
         etName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ll.addView(etName);
 
         EditText etFirstTopic = new EditText(this);
-        etFirstTopic.setHint("First topic name (optional, e.g. Clean Code)");
+        etFirstTopic.setHint("First topic name (optional)");
         etFirstTopic.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ll.addView(etFirstTopic);
 
@@ -975,11 +1038,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        for (EditText et : new EditText[]{etNum, etName, etFirstTopic}) ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        styleDialogEditTexts(etNum, etName, etFirstTopic);
     }
 
     private void confirmDeleteMainCategory(LearningCategory category) {
@@ -1010,9 +1069,9 @@ public class DailyStatsActivity extends AppCompatActivity {
             et.setText(table.getTopBannerText());
             ll.addView(et);
 
-            String defaultBanner = table.isGeneralStatsMode()
-                    ? LearningExcelTable.DEFAULT_GENERAL_TOP_BANNER
-                    : LearningExcelTable.DEFAULT_TOP_BANNER;
+            String defaultBanner = table.isGamingMode() ? LearningExcelTable.DEFAULT_GAMING_TOP_BANNER
+                    : (table.isReadingMode() ? LearningExcelTable.DEFAULT_READING_TOP_BANNER
+                    : (table.isGeneralStatsMode() ? LearningExcelTable.DEFAULT_GENERAL_TOP_BANNER : LearningExcelTable.DEFAULT_TOP_BANNER));
 
             AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle("Edit Header Banner")
@@ -1029,9 +1088,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                     .create();
             dialog.show();
             ThemeHelper.styleAlertDialog(dialog);
-            ThemeHelper.applyEditTextColors(et, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                    AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                    AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT));
+            styleDialogEditTexts(et);
         } else if (topRowKind == LearningExcelAdapter.TOP_ROW_DATE) {
             String autoLine = DailyStatsTemplateProvider.formatSqlDateToShort(currentSqlDate);
             String override = table.getTopDateOverride();
@@ -1046,11 +1103,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                     .setView(ll)
                     .setPositiveButton("Save", (d, w) -> {
                         String val = et.getText().toString().trim();
-                        if (val.isEmpty() || val.equals(autoLine)) {
-                            table.setTopDateOverride("");
-                        } else {
-                            table.setTopDateOverride(val);
-                        }
+                        table.setTopDateOverride(val.isEmpty() || val.equals(autoLine) ? "" : val);
                         onStructuredTableMutated();
                     })
                     .setNeutralButton("Auto Date", (d, w) -> {
@@ -1061,19 +1114,10 @@ public class DailyStatsActivity extends AppCompatActivity {
                     .create();
             dialog.show();
             ThemeHelper.styleAlertDialog(dialog);
-            ThemeHelper.applyEditTextColors(et, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                    AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                    AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT));
+            styleDialogEditTexts(et);
         } else {
-            EditText etLabel = new EditText(this);
-            etLabel.setHint("Label (e.g. Łączny czas:)");
-            etLabel.setText(table.getTopTotalLabel());
-            ll.addView(etLabel);
-
-            EditText etTarget = new EditText(this);
-            etTarget.setHint("Target (e.g. 3\")");
-            etTarget.setText(table.getTopTotalTarget());
-            ll.addView(etTarget);
+            EditText etLabel = new EditText(this); etLabel.setText(table.getTopTotalLabel()); ll.addView(etLabel);
+            EditText etTarget = new EditText(this); etTarget.setText(table.getTopTotalTarget()); ll.addView(etTarget);
 
             AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle("Edit Total Header & Target")
@@ -1087,11 +1131,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                     .create();
             dialog.show();
             ThemeHelper.styleAlertDialog(dialog);
-            int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-            int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-            int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-            ThemeHelper.applyEditTextColors(etLabel, pText, sText, accent);
-            ThemeHelper.applyEditTextColors(etTarget, pText, sText, accent);
+            styleDialogEditTexts(etLabel, etTarget);
         }
     }
 
@@ -1101,52 +1141,39 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(pad, pad, pad, pad);
 
-        TextView lblNum = new TextView(this);
-        lblNum.setText("Topic # (e.g. 1, 2, x):");
-        ll.addView(lblNum);
+        TextView lblNum = new TextView(this); lblNum.setText("#:"); ll.addView(lblNum);
+        EditText etNum = new EditText(this); etNum.setText(subcategory.getNumber()); ll.addView(etNum);
 
-        EditText etNum = new EditText(this);
-        etNum.setText(subcategory.getNumber());
-        ll.addView(etNum);
-
-        TextView lblName = new TextView(this);
-        lblName.setText("Topic Name:");
-        lblName.setPadding(0, pad / 2, 0, 0);
-        ll.addView(lblName);
-
+        TextView lblName = new TextView(this); lblName.setText("Name:"); lblName.setPadding(0, pad / 2, 0, 0); ll.addView(lblName);
         EditText etName = new EditText(this);
         etName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         etName.setText(subcategory.getName());
         ll.addView(etName);
 
-        TextView lblOg = new TextView(this);
-        lblOg.setText("Summary Label (e.g. Ogólnie:):");
-        lblOg.setPadding(0, pad / 2, 0, 0);
-        ll.addView(lblOg);
+        TextView lblOg = new TextView(this); lblOg.setText("Summary Label:"); lblOg.setPadding(0, pad / 2, 0, 0); ll.addView(lblOg);
+        EditText etOg = new EditText(this); etOg.setText(subcategory.getOgolneLabel()); ll.addView(etOg);
 
-        EditText etOg = new EditText(this);
-        etOg.setText(subcategory.getOgolneLabel());
-        ll.addView(etOg);
+        boolean hideOgolne = (activeSection == DailyStatSection.GAMING || activeSection == DailyStatSection.READING_BOOKS);
+        if (hideOgolne) {
+            lblOg.setVisibility(View.GONE);
+            etOg.setVisibility(View.GONE);
+        }
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Edit Topic")
+                .setTitle("Edit Item")
                 .setView(ll)
                 .setPositiveButton("Save", (d, w) -> {
                     subcategory.setNumber(etNum.getText().toString().trim());
                     subcategory.setName(etName.getText().toString().trim());
-                    subcategory.setOgolneLabel(etOg.getText().toString().trim());
+                    if (!hideOgolne) subcategory.setOgolneLabel(etOg.getText().toString().trim());
                     onStructuredTableMutated();
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        for (TextView tv : new TextView[]{lblNum, lblName, lblOg}) tv.setTextColor(sText);
-        for (EditText et : new EditText[]{etNum, etName, etOg}) ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        styleDialogLabels(lblNum, lblName, lblOg);
+        styleDialogEditTexts(etNum, etName, etOg);
     }
 
     private void showAddSubcategoryDialog(@Nullable LearningCategory presetCategory) {
@@ -1173,17 +1200,14 @@ public class DailyStatsActivity extends AppCompatActivity {
         spCat.setSelection(presetIdx);
         ll.addView(spCat);
 
-        EditText etNum = new EditText(this);
-        etNum.setHint("Topic # (e.g. 7)");
-        ll.addView(etNum);
-
+        EditText etNum = new EditText(this); etNum.setHint("Topic # (e.g. 7)"); ll.addView(etNum);
         EditText etName = new EditText(this);
-        etName.setHint("Topic name (e.g. Kotlin)");
+        etName.setHint("Topic name");
         etName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ll.addView(etName);
 
         EditText etFirstAct = new EditText(this);
-        etFirstAct.setHint("First activity name (optional, e.g. P+R)");
+        etFirstAct.setHint("First activity name (optional)");
         etFirstAct.setText(activeSection == DailyStatSection.LEARNING ? "P+R" : "");
         ll.addView(etFirstAct);
 
@@ -1193,8 +1217,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.addView(etTarget);
 
         spCat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (etNum.getText().toString().trim().isEmpty()) {
                     etNum.setText(String.valueOf(cats.get(position).getSubcategories().size() + 1));
                 }
@@ -1218,9 +1241,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                     }
                     String actName = etFirstAct.getText().toString().trim();
                     String target = etTarget.getText().toString().trim();
-                    LearningMetric.MetricType mType = detectMetricTypeFromTarget(target);
                     LearningActivityRow row = new LearningActivityRow(
-                            actName, null, Collections.singletonList(new LearningMetric(mType, target)));
+                            actName, null, Collections.singletonList(new LearningMetric(detectMetricTypeFromTarget(target), target)));
                     targetCat.getSubcategories().add(new LearningSubcategory(num, name, Collections.singletonList(row)));
                     targetCat.setCollapsed(false);
                     onStructuredTableMutated();
@@ -1229,11 +1251,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        for (EditText et : new EditText[]{etNum, etName, etFirstAct, etTarget}) ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        styleDialogEditTexts(etNum, etName, etFirstAct, etTarget);
     }
 
     private void showEditActivityDialog(
@@ -1246,10 +1264,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(pad, pad, pad, pad);
 
-        TextView lblName = new TextView(this);
-        lblName.setText("Activity Name:");
-        ll.addView(lblName);
-
+        TextView lblName = new TextView(this); lblName.setText("Activity Name:"); ll.addView(lblName);
         EditText etName = new EditText(this);
         etName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         etName.setText(activity.getName());
@@ -1258,7 +1273,6 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         List<LearningActivityRow> acts = subcategory.getActivities();
         int idx = acts.indexOf(activity);
-
         String[] quickActions = new String[]{
                 "Add extra metric slot (e.g. /20' or /4 str.)",
                 "Move activity up",
@@ -1278,18 +1292,13 @@ public class DailyStatsActivity extends AppCompatActivity {
                     AlertDialog moreDialog = new AlertDialog.Builder(this)
                             .setTitle(activity.getName().isEmpty() ? "Activity options" : activity.getName())
                             .setItems(quickActions, (d2, which) -> {
-                                if (which == 0) {
-                                    showAddMetricSlotToActivityDialog(activity);
-                                } else if (which == 1) {
-                                    if (idx > 0) {
-                                        Collections.swap(acts, idx, idx - 1);
-                                        onStructuredTableMutated();
-                                    }
-                                } else if (which == 2) {
-                                    if (idx >= 0 && idx < acts.size() - 1) {
-                                        Collections.swap(acts, idx, idx + 1);
-                                        onStructuredTableMutated();
-                                    }
+                                if (which == 0) showAddMetricSlotToActivityDialog(activity);
+                                else if (which == 1 && idx > 0) {
+                                    Collections.swap(acts, idx, idx - 1);
+                                    onStructuredTableMutated();
+                                } else if (which == 2 && idx >= 0 && idx < acts.size() - 1) {
+                                    Collections.swap(acts, idx, idx + 1);
+                                    onStructuredTableMutated();
                                 } else if (which == 3) {
                                     acts.remove(activity);
                                     onStructuredTableMutated();
@@ -1304,12 +1313,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        lblName.setTextColor(sText);
-        ThemeHelper.applyEditTextColors(etName, pText, sText, accent);
+        styleDialogLabels(lblName);
+        styleDialogEditTexts(etName);
     }
 
     private void showAddMetricSlotToActivityDialog(LearningActivityRow activity) {
@@ -1331,9 +1336,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        ThemeHelper.applyEditTextColors(et, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT));
+        styleDialogEditTexts(et);
     }
 
     private void showEditOgolneLabelDialog(LearningSubcategory subcategory) {
@@ -1353,9 +1356,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        ThemeHelper.applyEditTextColors(et, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT));
+        styleDialogEditTexts(et);
     }
 
     private void showEditSumaLabelDialog() {
@@ -1365,15 +1366,8 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(pad, pad, pad, pad);
 
-        EditText etLabel = new EditText(this);
-        etLabel.setHint("Suma label");
-        etLabel.setText(table.getSumaLabel());
-        ll.addView(etLabel);
-
-        EditText etTarget = new EditText(this);
-        etTarget.setHint("Daily time target (e.g. 3\")");
-        etTarget.setText(table.getTopTotalTarget());
-        ll.addView(etTarget);
+        EditText etLabel = new EditText(this); etLabel.setHint("Suma label"); etLabel.setText(table.getSumaLabel()); ll.addView(etLabel);
+        EditText etTarget = new EditText(this); etTarget.setHint("Target (e.g. 3\", 4\", 20)"); etTarget.setText(table.getTopTotalTarget()); ll.addView(etTarget);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Edit Suma Label & Target")
@@ -1387,27 +1381,19 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        ThemeHelper.applyEditTextColors(etLabel, pText, sText, accent);
-        ThemeHelper.applyEditTextColors(etTarget, pText, sText, accent);
+        styleDialogEditTexts(etLabel, etTarget);
     }
 
     private LearningMetric.MetricType detectMetricTypeFromTarget(String target) {
         if (target != null) {
-            if (target.toLowerCase(Locale.ROOT).contains("str")) {
-                return LearningMetric.MetricType.PAGES;
-            }
-            if (!target.trim().isEmpty() && !target.contains("'") && !target.contains("\"")) {
-                return LearningMetric.MetricType.COUNT;
-            }
+            if (target.toLowerCase(Locale.ROOT).contains("str")) return LearningMetric.MetricType.PAGES;
+            if (!target.trim().isEmpty() && !target.contains("'") && !target.contains("\"")) return LearningMetric.MetricType.COUNT;
         }
         return LearningMetric.MetricType.TIME;
     }
 
     // =========================================================================
-    // CHAINED TIME / PROGRESS DIALOG (18'/20' -> 18' + 7' = 25'/20')
+    // CHAINED TIME / PAGES / COUNT DIALOG
     // =========================================================================
 
     private void showAddMetricDialog(String pathTitle, LearningMetric originalMetric) {
@@ -1436,13 +1422,9 @@ public class DailyStatsActivity extends AppCompatActivity {
         EditText etCustomRaw = dialogView.findViewById(R.id.etEditMetricCustomRaw);
 
         final LearningMetric draft = originalMetric.copyWithData();
-
         tvPath.setText(pathTitle);
-
         etTarget.setText(draft.getTarget());
-        if (draft.getCustomText() != null) {
-            etCustomRaw.setText(draft.getCustomText());
-        }
+        if (draft.getCustomText() != null) etCustomRaw.setText(draft.getCustomText());
 
         final boolean[] isUpdatingFromCode = {false};
 
@@ -1466,18 +1448,9 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         refreshDialogUi.run();
 
-        btnModeTime.setOnClickListener(v -> {
-            draft.setType(LearningMetric.MetricType.TIME);
-            refreshDialogUi.run();
-        });
-        btnModePages.setOnClickListener(v -> {
-            draft.setType(LearningMetric.MetricType.PAGES);
-            refreshDialogUi.run();
-        });
-        btnModeCount.setOnClickListener(v -> {
-            draft.setType(LearningMetric.MetricType.COUNT);
-            refreshDialogUi.run();
-        });
+        btnModeTime.setOnClickListener(v -> { draft.setType(LearningMetric.MetricType.TIME); refreshDialogUi.run(); });
+        btnModePages.setOnClickListener(v -> { draft.setType(LearningMetric.MetricType.PAGES); refreshDialogUi.run(); });
+        btnModeCount.setOnClickListener(v -> { draft.setType(LearningMetric.MetricType.COUNT); refreshDialogUi.run(); });
 
         View.OnClickListener quickTimeListener = v -> {
             int mins = 0;
@@ -1488,12 +1461,9 @@ public class DailyStatsActivity extends AppCompatActivity {
             else if (id == R.id.btnQuickAdd20m) mins = 20;
             else if (id == R.id.btnQuickAdd30m) mins = 30;
             else if (id == R.id.btnQuickAdd1h) mins = 60;
-
             if (mins > 0) {
                 draft.addEntry(mins);
-                isUpdatingFromCode[0] = true;
-                etCustomRaw.setText("");
-                isUpdatingFromCode[0] = false;
+                isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
                 refreshDialogUi.run();
             }
         };
@@ -1505,20 +1475,14 @@ public class DailyStatsActivity extends AppCompatActivity {
         dialogView.findViewById(R.id.btnQuickAdd1h).setOnClickListener(quickTimeListener);
 
         Runnable flushPendingTimeInputs = () -> {
-            int h = parseSafeInt(etHours.getText().toString());
-            int m = parseSafeInt(etMinutes.getText().toString());
-            int totalToAdd = h * 60 + m;
+            int totalToAdd = parseSafeInt(etHours.getText().toString()) * 60 + parseSafeInt(etMinutes.getText().toString());
             if (totalToAdd > 0) {
                 draft.addEntry(totalToAdd);
-                etHours.setText("");
-                etMinutes.setText("");
-                isUpdatingFromCode[0] = true;
-                etCustomRaw.setText("");
-                isUpdatingFromCode[0] = false;
+                etHours.setText(""); etMinutes.setText("");
+                isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
                 refreshDialogUi.run();
             }
         };
-
         btnAddTimeChunk.setOnClickListener(v -> flushPendingTimeInputs.run());
 
         View.OnClickListener quickNumListener = v -> {
@@ -1530,9 +1494,7 @@ public class DailyStatsActivity extends AppCompatActivity {
             else if (id == R.id.btnQuickNum10) val = 10;
             if (val > 0) {
                 draft.addEntry(val);
-                isUpdatingFromCode[0] = true;
-                etCustomRaw.setText("");
-                isUpdatingFromCode[0] = false;
+                isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
                 refreshDialogUi.run();
             }
         };
@@ -1546,9 +1508,7 @@ public class DailyStatsActivity extends AppCompatActivity {
             if (val > 0) {
                 draft.addEntry(val);
                 etNumVal.setText("");
-                isUpdatingFromCode[0] = true;
-                etCustomRaw.setText("");
-                isUpdatingFromCode[0] = false;
+                isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
                 refreshDialogUi.run();
             }
         };
@@ -1564,20 +1524,15 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         btnClear.setOnClickListener(v -> {
             draft.clearLogged();
-            etHours.setText("");
-            etMinutes.setText("");
-            etNumVal.setText("");
-            isUpdatingFromCode[0] = true;
-            etCustomRaw.setText("");
-            isUpdatingFromCode[0] = false;
+            etHours.setText(""); etMinutes.setText(""); etNumVal.setText("");
+            isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
             refreshDialogUi.run();
         });
 
         etTarget.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                draft.setTarget(s.toString());
-                refreshDialogUi.run();
+                draft.setTarget(s.toString()); refreshDialogUi.run();
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -1586,8 +1541,7 @@ public class DailyStatsActivity extends AppCompatActivity {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 if (isUpdatingFromCode[0]) return;
-                draft.setCustomText(s.toString());
-                refreshDialogUi.run();
+                draft.setCustomText(s.toString()); refreshDialogUi.run();
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -1596,11 +1550,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .setTitle("Add Time / Progress")
                 .setView(dialogView)
                 .setPositiveButton("Save", (d, w) -> {
-                    if (draft.getType() == LearningMetric.MetricType.TIME) {
-                        flushPendingTimeInputs.run();
-                    } else {
-                        flushPendingNumInputs.run();
-                    }
+                    if (draft.getType() == LearningMetric.MetricType.TIME) flushPendingTimeInputs.run();
+                    else flushPendingNumInputs.run();
 
                     originalMetric.setType(draft.getType());
                     originalMetric.setTarget(draft.getTarget());
@@ -1617,15 +1568,10 @@ public class DailyStatsActivity extends AppCompatActivity {
         ThemeHelper.styleAlertDialog(dialog);
         int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
         int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
         tvPath.setTextColor(primaryText);
         ((TextView) dialogView.findViewById(R.id.tvAddLearningModeLabel)).setTextColor(primaryText);
         ((TextView) dialogView.findViewById(R.id.tvQuickTimeLabel)).setTextColor(secondaryText);
-        ThemeHelper.applyEditTextColors(etHours, primaryText, secondaryText, accent);
-        ThemeHelper.applyEditTextColors(etMinutes, primaryText, secondaryText, accent);
-        ThemeHelper.applyEditTextColors(etNumVal, primaryText, secondaryText, accent);
-        ThemeHelper.applyEditTextColors(etTarget, primaryText, secondaryText, accent);
-        ThemeHelper.applyEditTextColors(etCustomRaw, primaryText, secondaryText, accent);
+        styleDialogEditTexts(etHours, etMinutes, etNumVal, etTarget, etCustomRaw);
     }
 
     private void showSubcategoryActionsDialog(LearningCategory category, LearningSubcategory subcategory) {
@@ -1645,28 +1591,14 @@ public class DailyStatsActivity extends AppCompatActivity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(category.getName() + " > " + subcategory.getNumber() + ". " + subcategory.getName())
                 .setItems(options, (d, which) -> {
-                    if (which == 0) {
-                        showEditSubcategoryTextDialog(subcategory);
-                    } else if (which == 1) {
-                        showAddActivityDialog(category, subcategory);
-                    } else if (which == 2) {
-                        subcategory.setChecked(!subcategory.isChecked());
-                        onStructuredTableMutated();
-                    } else if (which == 3) {
-                        if (idx > 0) {
-                            Collections.swap(subs, idx, idx - 1);
-                            onStructuredTableMutated();
-                        }
-                    } else if (which == 4) {
-                        if (idx >= 0 && idx < subs.size() - 1) {
-                            Collections.swap(subs, idx, idx + 1);
-                            onStructuredTableMutated();
-                        }
-                    } else if (which == 5) {
+                    if (which == 0) showEditSubcategoryTextDialog(subcategory);
+                    else if (which == 1) showAddActivityDialog(category, subcategory);
+                    else if (which == 2) { subcategory.setChecked(!subcategory.isChecked()); onStructuredTableMutated(); }
+                    else if (which == 3 && idx > 0) { Collections.swap(subs, idx, idx - 1); onStructuredTableMutated(); }
+                    else if (which == 4 && idx >= 0 && idx < subs.size() - 1) { Collections.swap(subs, idx, idx + 1); onStructuredTableMutated(); }
+                    else if (which == 5) {
                         for (LearningActivityRow act : subcategory.getActivities()) {
-                            for (LearningMetric m : act.getMetrics()) {
-                                m.clearLogged();
-                            }
+                            for (LearningMetric m : act.getMetrics()) m.clearLogged();
                         }
                         subcategory.setChecked(false);
                         onStructuredTableMutated();
@@ -1696,9 +1628,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         int presetCatIdx = 0;
         for (int i = 0; i < cats.size(); i++) {
             catNames.add(cats.get(i).getName());
-            if (presetCategory != null && cats.get(i) == presetCategory) {
-                presetCatIdx = i;
-            }
+            if (presetCategory != null && cats.get(i) == presetCategory) presetCatIdx = i;
         }
         ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, catNames);
         catAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -1707,8 +1637,7 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         final List<LearningSubcategory> currentSubs = new ArrayList<>();
         spCat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
+            @Override public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
                 currentSubs.clear();
                 currentSubs.addAll(cats.get(position).getSubcategories());
                 List<String> subNames = new ArrayList<>();
@@ -1716,9 +1645,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 for (int i = 0; i < currentSubs.size(); i++) {
                     LearningSubcategory s = currentSubs.get(i);
                     subNames.add(s.getNumber() + ". " + s.getName());
-                    if (presetSub != null && s == presetSub) {
-                        subIdx = i;
-                    }
+                    if (presetSub != null && s == presetSub) subIdx = i;
                 }
                 ArrayAdapter<String> subAdapter = new ArrayAdapter<>(
                         DailyStatsActivity.this, android.R.layout.simple_spinner_item, subNames);
@@ -1740,9 +1667,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                     }
                     int subPos = spSub.getSelectedItemPosition();
                     if (subPos >= 0 && subPos < currentSubs.size()) {
-                        LearningMetric.MetricType mType = detectMetricTypeFromTarget(target);
                         LearningActivityRow newRow = new LearningActivityRow(
-                                actName, null, Collections.singletonList(new LearningMetric(mType, target)));
+                                actName, null, Collections.singletonList(new LearningMetric(detectMetricTypeFromTarget(target), target)));
                         currentSubs.get(subPos).getActivities().add(newRow);
                         onStructuredTableMutated();
                     }
@@ -1751,46 +1677,68 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        ThemeHelper.applyEditTextColors(etActName, primaryText, secondaryText, accent);
-        ThemeHelper.applyEditTextColors(etTarget, primaryText, secondaryText, accent);
+        styleDialogEditTexts(etActName, etTarget);
     }
 
     private void showSumaBreakdownDialog() {
         LearningExcelTable table = getActiveTable();
         StringBuilder sb = new StringBuilder();
-        int totalMins = table.isGeneralStatsMode() ? table.getNaukaSubcategoriesMinutes() : table.getTotalMinutes();
-        int totalPages = table.getTotalPages();
         String tgt = table.getTopTotalTarget();
 
-        sb.append("Total Time: ")
-          .append(totalMins > 0 ? StatsDurationParser.formatMinutes(totalMins) : "0'");
-        if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
-        sb.append("\n");
-        if (totalPages > 0) {
-            sb.append("Total Pages: ").append(totalPages).append(" str.\n");
-        }
-        sb.append("\nBy Category:\n");
-
-        boolean any = false;
-        for (LearningCategory cat : table.getCategories()) {
-            int cMins = cat.getTotalMinutes();
-            int cPages = cat.getTotalPages();
-            if (cMins > 0 || cPages > 0) {
-                any = true;
-                sb.append("• ").append(cat.getName()).append(": ");
-                if (cMins > 0) sb.append(StatsDurationParser.formatMinutes(cMins));
-                if (cPages > 0) {
-                    if (cMins > 0) sb.append(" | ");
-                    sb.append(cPages).append(" str.");
+        if (table.isReadingMode()) {
+            int totalPages = table.getTotalPages();
+            String expr = totalPages > 0 ? table.getFormattedPagesExpression() : "0";
+            sb.append("Total Pages Read: ").append(expr);
+            if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
+            sb.append(" str.\n\nBy Book:\n");
+            boolean any = false;
+            for (LearningCategory cat : table.getCategories()) {
+                for (LearningSubcategory book : cat.getSubcategories()) {
+                    if (book.getTotalPages() > 0 && !book.getActivities().isEmpty()) {
+                        any = true;
+                        sb.append("• ").append(book.getNumber()).append(". ").append(book.getName())
+                          .append(": ").append(book.getActivities().get(0).getMetrics().get(0).getDisplayText()).append("\n");
+                    }
                 }
-                sb.append("\n");
             }
-        }
-        if (!any) {
-            sb.append("(No time or pages logged yet today)");
+            if (!any) sb.append("(No pages logged yet today)");
+        } else {
+            int totalMins = table.isGeneralStatsMode() ? table.getNaukaSubcategoriesMinutes() : table.getTotalMinutes();
+            int totalPages = table.getTotalPages();
+            String timeExpr = table.isGamingMode() && totalMins > 0
+                    ? table.getFormattedTimeExpression()
+                    : (totalMins > 0 ? StatsDurationParser.formatMinutes(totalMins) : "0'");
+            sb.append("Total Time: ").append(timeExpr);
+            if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
+            sb.append("\n");
+            if (totalPages > 0) sb.append("Total Pages: ").append(totalPages).append(" str.\n");
+            sb.append("\nBreakdown:\n");
+            boolean any = false;
+            for (LearningCategory cat : table.getCategories()) {
+                if (table.isGamingMode()) {
+                    for (LearningSubcategory g : cat.getSubcategories()) {
+                        if (g.getTotalMinutes() > 0) {
+                            any = true;
+                            sb.append("• ").append(g.getNumber()).append(". ").append(g.getName())
+                              .append(": ").append(StatsDurationParser.formatMinutes(g.getTotalMinutes())).append("\n");
+                        }
+                    }
+                } else {
+                    int cMins = cat.getTotalMinutes();
+                    int cPages = cat.getTotalPages();
+                    if (cMins > 0 || cPages > 0) {
+                        any = true;
+                        sb.append("• ").append(cat.getName()).append(": ");
+                        if (cMins > 0) sb.append(StatsDurationParser.formatMinutes(cMins));
+                        if (cPages > 0) {
+                            if (cMins > 0) sb.append(" | ");
+                            sb.append(cPages).append(" str.");
+                        }
+                        sb.append("\n");
+                    }
+                }
+            }
+            if (!any) sb.append("(No time or pages logged yet today)");
         }
 
         AlertDialog dialog = new AlertDialog.Builder(this)
@@ -1810,16 +1758,8 @@ public class DailyStatsActivity extends AppCompatActivity {
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(pad, pad, pad, pad);
 
-        EditText etLabel = new EditText(this);
-        etLabel.setHint("Label (e.g. Komentarz)");
-        etLabel.setText(table.getKomentarzLabel());
-        ll.addView(etLabel);
-
-        EditText et = new EditText(this);
-        et.setMinLines(3);
-        et.setHint("Write comment...");
-        et.setText(table.getComment());
-        ll.addView(et);
+        EditText etLabel = new EditText(this); etLabel.setHint("Label"); etLabel.setText(table.getKomentarzLabel()); ll.addView(etLabel);
+        EditText et = new EditText(this); et.setMinLines(3); et.setHint("Write comment..."); et.setText(table.getComment()); ll.addView(et);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(table.getKomentarzLabel() + " (" + currentSqlDate + ")")
@@ -1833,11 +1773,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
-        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
-        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
-        ThemeHelper.applyEditTextColors(etLabel, pText, sText, accent);
-        ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+        styleDialogEditTexts(etLabel, et);
     }
 
     private int parseSafeInt(String s) {
@@ -1850,8 +1786,250 @@ public class DailyStatsActivity extends AppCompatActivity {
     }
 
     // =========================================================================
-    // CHECKLIST ITEM DIALOGS (READING BOOKS, HOBBY, GAMING)
-    //=========================================================================
+    // READING BOOKS DIALOGS
+    // =========================================================================
+
+    private void showAddBookDialog() {
+        if (currentReadingTable.getCategories().isEmpty()) {
+            currentReadingTable.getCategories().add(new LearningCategory(1, "Książki", "#4E6E8E", false, new ArrayList<>()));
+        }
+        List<LearningSubcategory> books = currentReadingTable.getCategories().get(0).getSubcategories();
+
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+        sv.addView(ll);
+
+        int nextNum = books.size() + 1;
+        TextView lblNum = new TextView(this); lblNum.setText("Book #:"); ll.addView(lblNum);
+        EditText etNum = new EditText(this); etNum.setInputType(InputType.TYPE_CLASS_NUMBER); etNum.setText(String.valueOf(nextNum)); ll.addView(etNum);
+
+        TextView lblTitle = new TextView(this); lblTitle.setText("Book Title:"); lblTitle.setPadding(0, pad / 2, 0, 0); ll.addView(lblTitle);
+        EditText etTitle = new EditText(this);
+        etTitle.setHint("e.g. \"Clean Code\"");
+        etTitle.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        ll.addView(etTitle);
+
+        TextView lblPages = new TextView(this); lblPages.setText("Initial Pages Read (optional):"); lblPages.setPadding(0, pad / 2, 0, 0); ll.addView(lblPages);
+        EditText etPages = new EditText(this); etPages.setHint("e.g. 5"); etPages.setInputType(InputType.TYPE_CLASS_NUMBER); ll.addView(etPages);
+
+        TextView lblTarget = new TextView(this); lblTarget.setText("Target Pages:"); lblTarget.setPadding(0, pad / 2, 0, 0); ll.addView(lblTarget);
+        EditText etTarget = new EditText(this); etTarget.setText("10"); ll.addView(etTarget);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Add Book")
+                .setView(sv)
+                .setPositiveButton("Add", (d, w) -> {
+                    String num = etNum.getText().toString().trim();
+                    if (num.isEmpty()) num = String.valueOf(nextNum);
+                    String title = etTitle.getText().toString().trim();
+                    if (title.isEmpty()) {
+                        Toast.makeText(this, "Enter book title", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String target = etTarget.getText().toString().trim();
+                    if (target.isEmpty()) target = "10";
+                    LearningMetric metric = new LearningMetric(LearningMetric.MetricType.PAGES, target);
+                    int initialPages = parseSafeInt(etPages.getText().toString());
+                    if (initialPages > 0) metric.addEntry(initialPages);
+                    books.add(new LearningSubcategory(num, title,
+                            Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(metric)))));
+                    onStructuredTableMutated();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        styleDialogLabels(lblNum, lblTitle, lblPages, lblTarget);
+        styleDialogEditTexts(etNum, etTitle, etPages, etTarget);
+    }
+
+    private void showReadingBookActionsDialog(LearningCategory category, LearningSubcategory bookSub) {
+        List<LearningSubcategory> books = category.getSubcategories();
+        int idx = books.indexOf(bookSub);
+
+        String[] options = new String[]{
+                "Add pages",
+                "Edit book (# & title)",
+                bookSub.isChecked() ? "Unmark Done" : "Mark Book Done ✓",
+                "Move book up",
+                "Move book down",
+                "Clear logged pages",
+                "Delete book"
+        };
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(bookSub.getNumber() + ". " + bookSub.getName())
+                .setItems(options, (d, which) -> {
+                    if (which == 0) {
+                        if (!bookSub.getActivities().isEmpty() && !bookSub.getActivities().get(0).getMetrics().isEmpty()) {
+                            showAddMetricDialog("Reading books > " + bookSub.getNumber() + ". " + bookSub.getName(),
+                                    bookSub.getActivities().get(0).getMetrics().get(0));
+                        }
+                    } else if (which == 1) showEditSubcategoryTextDialog(bookSub);
+                    else if (which == 2) { bookSub.setChecked(!bookSub.isChecked()); onStructuredTableMutated(); }
+                    else if (which == 3 && idx > 0) { Collections.swap(books, idx, idx - 1); onStructuredTableMutated(); }
+                    else if (which == 4 && idx >= 0 && idx < books.size() - 1) { Collections.swap(books, idx, idx + 1); onStructuredTableMutated(); }
+                    else if (which == 5) {
+                        for (LearningActivityRow act : bookSub.getActivities()) {
+                            for (LearningMetric m : act.getMetrics()) m.clearLogged();
+                        }
+                        bookSub.setChecked(false);
+                        onStructuredTableMutated();
+                    } else if (which == 6) {
+                        books.remove(bookSub);
+                        onStructuredTableMutated();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void renumberBooks() {
+        for (LearningCategory cat : currentReadingTable.getCategories()) {
+            List<LearningSubcategory> books = cat.getSubcategories();
+            for (int i = 0; i < books.size(); i++) {
+                books.get(i).setNumber(String.valueOf(i + 1));
+            }
+        }
+        onStructuredTableMutated();
+        Toast.makeText(this, "Books re-numbered 1..N", Toast.LENGTH_SHORT).show();
+    }
+
+    // =========================================================================
+    // GAMING DIALOGS
+    // =========================================================================
+
+    private void showAddGameDialog() {
+        if (currentGamingTable.getCategories().isEmpty()) {
+            currentGamingTable.getCategories().add(new LearningCategory(1, "Gry", "#595959", false, new ArrayList<>()));
+        }
+        List<LearningSubcategory> games = currentGamingTable.getCategories().get(0).getSubcategories();
+
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+        sv.addView(ll);
+
+        int nextNum = games.size() + 1;
+        TextView lblNum = new TextView(this); lblNum.setText("Game #:"); ll.addView(lblNum);
+        EditText etNum = new EditText(this); etNum.setInputType(InputType.TYPE_CLASS_NUMBER); etNum.setText(String.valueOf(nextNum)); ll.addView(etNum);
+
+        TextView lblName = new TextView(this); lblName.setText("Game Name:"); lblName.setPadding(0, pad / 2, 0, 0); ll.addView(lblName);
+        EditText etName = new EditText(this);
+        etName.setHint("e.g. S2, CS2, GTAV");
+        etName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        ll.addView(etName);
+
+        TextView lblTime = new TextView(this); lblTime.setText("Initial Time (optional):"); lblTime.setPadding(0, pad / 2, 0, 0); ll.addView(lblTime);
+        LinearLayout timeRow = new LinearLayout(this);
+        timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText etHours = new EditText(this);
+        etHours.setHint("Hours (\")");
+        etHours.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etHours.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        EditText etMinutes = new EditText(this);
+        etMinutes.setHint("Minutes (')");
+        etMinutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etMinutes.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        timeRow.addView(etHours);
+        timeRow.addView(etMinutes);
+        ll.addView(timeRow);
+
+        TextView lblTarget = new TextView(this); lblTarget.setText("Target:"); lblTarget.setPadding(0, pad / 2, 0, 0); ll.addView(lblTarget);
+        EditText etTarget = new EditText(this); etTarget.setText("x'"); ll.addView(etTarget);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Add Game")
+                .setView(sv)
+                .setPositiveButton("Add", (d, w) -> {
+                    String num = etNum.getText().toString().trim();
+                    if (num.isEmpty()) num = String.valueOf(nextNum);
+                    String name = etName.getText().toString().trim();
+                    if (name.isEmpty()) {
+                        Toast.makeText(this, "Enter game name", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String target = etTarget.getText().toString().trim();
+                    if (target.isEmpty()) target = "x'";
+                    LearningMetric metric = new LearningMetric(LearningMetric.MetricType.TIME, target);
+                    int totalMins = parseSafeInt(etHours.getText().toString()) * 60 + parseSafeInt(etMinutes.getText().toString());
+                    if (totalMins > 0) metric.addEntry(totalMins);
+                    games.add(new LearningSubcategory(num, name,
+                            Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(metric)))));
+                    onStructuredTableMutated();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        styleDialogLabels(lblNum, lblName, lblTime, lblTarget);
+        styleDialogEditTexts(etNum, etName, etHours, etMinutes, etTarget);
+    }
+
+    private void showGamingActionsDialog(LearningCategory category, LearningSubcategory gameSub) {
+        List<LearningSubcategory> games = category.getSubcategories();
+        int idx = games.indexOf(gameSub);
+
+        String[] options = new String[]{
+                "Add time",
+                "Edit game (# & name)",
+                gameSub.isChecked() ? "Unmark Done" : "Mark Game Done ✓",
+                "Move game up",
+                "Move game down",
+                "Clear logged time",
+                "Delete game"
+        };
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(gameSub.getNumber() + ". " + gameSub.getName())
+                .setItems(options, (d, which) -> {
+                    if (which == 0) {
+                        if (!gameSub.getActivities().isEmpty() && !gameSub.getActivities().get(0).getMetrics().isEmpty()) {
+                            showAddMetricDialog("Gaming > " + gameSub.getNumber() + ". " + gameSub.getName(),
+                                    gameSub.getActivities().get(0).getMetrics().get(0));
+                        }
+                    } else if (which == 1) showEditSubcategoryTextDialog(gameSub);
+                    else if (which == 2) { gameSub.setChecked(!gameSub.isChecked()); onStructuredTableMutated(); }
+                    else if (which == 3 && idx > 0) { Collections.swap(games, idx, idx - 1); onStructuredTableMutated(); }
+                    else if (which == 4 && idx >= 0 && idx < games.size() - 1) { Collections.swap(games, idx, idx + 1); onStructuredTableMutated(); }
+                    else if (which == 5) {
+                        for (LearningActivityRow act : gameSub.getActivities()) {
+                            for (LearningMetric m : act.getMetrics()) m.clearLogged();
+                        }
+                        gameSub.setChecked(false);
+                        onStructuredTableMutated();
+                    } else if (which == 6) {
+                        games.remove(gameSub);
+                        onStructuredTableMutated();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void renumberGames() {
+        for (LearningCategory cat : currentGamingTable.getCategories()) {
+            List<LearningSubcategory> games = cat.getSubcategories();
+            for (int i = 0; i < games.size(); i++) {
+                games.get(i).setNumber(String.valueOf(i + 1));
+            }
+        }
+        onStructuredTableMutated();
+        Toast.makeText(this, "Games re-numbered 1..N", Toast.LENGTH_SHORT).show();
+    }
+
+    // =========================================================================
+    // CHECKLIST ITEM DIALOGS (HOBBY)
+    // =========================================================================
 
     private void showItemContextMenu(View anchor, int position, DailyStatItem item) {
         PopupMenu popup = new PopupMenu(this, anchor);
@@ -1865,39 +2043,14 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         popup.setOnMenuItemClickListener(menuItem -> {
             switch (menuItem.getItemId()) {
-                case 1:
-                    showEditItemDialog(position, item, false);
-                    return true;
-                case 2:
-                    item.setChecked(!item.isChecked());
-                    onListMutated();
-                    adapter.notifyItemChanged(position);
-                    return true;
-                case 3:
-                    showEditItemDialog(position, null, true);
-                    return true;
-                case 4:
-                    showEditItemDialog(position + 1, null, true);
-                    return true;
-                case 5:
-                    if (position > 0) {
-                        Collections.swap(currentItems, position, position - 1);
-                        onListMutated();
-                        adapter.notifyDataSetChanged();
-                    }
-                    return true;
-                case 6:
-                    if (position < currentItems.size() - 1) {
-                        Collections.swap(currentItems, position, position + 1);
-                        onListMutated();
-                        adapter.notifyDataSetChanged();
-                    }
-                    return true;
-                case 7:
-                    confirmDeleteItem(position);
-                    return true;
-                default:
-                    return false;
+                case 1: showEditItemDialog(position, item, false); return true;
+                case 2: item.setChecked(!item.isChecked()); onListMutated(); adapter.notifyItemChanged(position); return true;
+                case 3: showEditItemDialog(position, null, true); return true;
+                case 4: showEditItemDialog(position + 1, null, true); return true;
+                case 5: if (position > 0) { Collections.swap(currentItems, position, position - 1); onListMutated(); adapter.notifyDataSetChanged(); } return true;
+                case 6: if (position < currentItems.size() - 1) { Collections.swap(currentItems, position, position + 1); onListMutated(); adapter.notifyDataSetChanged(); } return true;
+                case 7: confirmDeleteItem(position); return true;
+                default: return false;
             }
         });
         popup.show();
@@ -1926,10 +2079,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         EditText etText = dialogView.findViewById(R.id.etEditDailyItemText);
         CheckBox cbChecked = dialogView.findViewById(R.id.cbEditDailyItemChecked);
 
-        tvTitle.setText(isInsertMode
-                ? "Add item (" + activeSection.getDisplayName() + ")"
-                : "Edit item (" + activeSection.getDisplayName() + ")");
-
+        tvTitle.setText(isInsertMode ? "Add item (" + activeSection.getDisplayName() + ")" : "Edit item (" + activeSection.getDisplayName() + ")");
         if (existingItem != null) {
             etText.setText(existingItem.getText());
             etText.setSelection(etText.getText().length());
@@ -1956,11 +2106,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                     boolean checked = cbChecked.isChecked();
                     if (isInsertMode) {
                         DailyStatItem newItem = new DailyStatItem(updatedText, checked);
-                        if (targetIndex >= 0 && targetIndex <= currentItems.size()) {
-                            currentItems.add(targetIndex, newItem);
-                        } else {
-                            currentItems.add(newItem);
-                        }
+                        if (targetIndex >= 0 && targetIndex <= currentItems.size()) currentItems.add(targetIndex, newItem);
+                        else currentItems.add(newItem);
                     } else if (existingItem != null) {
                         existingItem.setText(updatedText);
                         existingItem.setChecked(checked);
@@ -1977,14 +2124,10 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        ThemeHelper.applyEditTextColors(
-                etText,
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT)
-        );
-        tvTitle.setTextColor(AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT));
-        cbChecked.setTextColor(AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT));
+        styleDialogEditTexts(etText);
+        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        tvTitle.setTextColor(pText);
+        cbChecked.setTextColor(pText);
     }
 
     private void setupQuickChip(Button chip, EditText target, String insertValue) {
@@ -2004,7 +2147,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         PopupMenu menu = new PopupMenu(this, anchor);
         menu.getMenu().add(0, 1, 0, "Sync General stats from sections");
         menu.getMenu().add(0, 2, 1, "Copy section from previous day");
-        if (!isStructuredSection()) {
+        if (!isStructuredSection() || activeSection == DailyStatSection.GAMING || activeSection == DailyStatSection.READING_BOOKS) {
             menu.getMenu().add(0, 3, 2, "Import ColorNote .txt / Paste");
             menu.getMenu().add(0, 4, 3, "Copy list as ColorNote .txt");
         } else {
@@ -2013,60 +2156,44 @@ public class DailyStatsActivity extends AppCompatActivity {
         menu.getMenu().add(0, 5, 4, "Save current as template");
         menu.getMenu().add(0, 6, 5, "Reset day to template");
         menu.getMenu().add(0, 7, 6, "Reset custom template to original");
-        menu.getMenu().add(0, 8, 7, isStructuredSection()
-                ? "Clear all logged entries"
-                : "Uncheck all items");
+        menu.getMenu().add(0, 8, 7, isStructuredSection() ? "Clear all logged entries" : "Uncheck all items");
         menu.getMenu().add(0, 9, 8, "UI Style (Dark / Excel / App Theme)");
+        if (activeSection == DailyStatSection.GAMING) {
+            menu.getMenu().add(0, 10, 9, "Re-number games (1..N)");
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            menu.getMenu().add(0, 10, 9, "Re-number books (1..N)");
+        }
 
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
-                case 1:
-                    showSyncGeneralStatsDialog();
-                    return true;
-                case 2:
-                    copyFromPreviousDay();
-                    return true;
-                case 3:
-                    showImportColorNoteDialog();
-                    return true;
-                case 4:
-                    copySectionToClipboard();
-                    return true;
-                case 5:
-                    saveCurrentAsTemplate();
-                    return true;
-                case 6:
-                    confirmResetDay();
-                    return true;
+                case 1: showSyncGeneralStatsDialog(); return true;
+                case 2: copyFromPreviousDay(); return true;
+                case 3: showImportColorNoteDialog(); return true;
+                case 4: copySectionToClipboard(); return true;
+                case 5: saveCurrentAsTemplate(); return true;
+                case 6: confirmResetDay(); return true;
                 case 7:
-                    if (activeSection == DailyStatSection.GENERAL_STATS) {
-                        GeneralStatsStorage.resetCustomTemplateToDefault(this);
-                    } else if (activeSection == DailyStatSection.LEARNING) {
-                        LearningExcelStorage.resetCustomTemplateToDefault(this);
-                    } else {
-                        DailyStatsStorage.resetCustomTemplateToDefault(this, activeSection);
-                    }
+                    if (activeSection == DailyStatSection.GENERAL_STATS) GeneralStatsStorage.resetCustomTemplateToDefault(this);
+                    else if (activeSection == DailyStatSection.LEARNING) LearningExcelStorage.resetCustomTemplateToDefault(this);
+                    else if (activeSection == DailyStatSection.READING_BOOKS) ReadingBooksStorage.resetCustomTemplateToDefault(this);
+                    else if (activeSection == DailyStatSection.GAMING) GamingStorage.resetCustomTemplateToDefault(this);
+                    else DailyStatsStorage.resetCustomTemplateToDefault(this, activeSection);
                     Toast.makeText(this, "Custom template cleared; original restored", Toast.LENGTH_SHORT).show();
                     return true;
-                case 8:
-                    clearOrUncheckSection();
+                case 8: clearOrUncheckSection(); return true;
+                case 9: showStylePickerDialog(); return true;
+                case 10:
+                    if (activeSection == DailyStatSection.READING_BOOKS) renumberBooks();
+                    else renumberGames();
                     return true;
-                case 9:
-                    showStylePickerDialog();
-                    return true;
-                default:
-                    return false;
+                default: return false;
             }
         });
         menu.show();
     }
 
     private void showStylePickerDialog() {
-        String[] modes = new String[]{
-                "Dark ColorNote Style (Default)",
-                "Excel Table Colors",
-                "App Theme Colors"
-        };
+        String[] modes = new String[]{"Dark ColorNote Style (Default)", "Excel Table Colors", "App Theme Colors"};
         int current = DailyStatsStorage.getUiStyleMode(this);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Choose Daily stats style")
@@ -2094,18 +2221,14 @@ public class DailyStatsActivity extends AppCompatActivity {
                 for (LearningSubcategory sub : cat.getSubcategories()) {
                     sub.setChecked(false);
                     for (LearningActivityRow act : sub.getActivities()) {
-                        for (LearningMetric m : act.getMetrics()) {
-                            m.clearLogged();
-                        }
+                        for (LearningMetric m : act.getMetrics()) m.clearLogged();
                     }
                 }
             }
             table.setComment("");
             onStructuredTableMutated();
         } else {
-            for (DailyStatItem s : currentItems) {
-                s.setChecked(false);
-            }
+            for (DailyStatItem s : currentItems) s.setChecked(false);
             onListMutated();
             adapter.notifyDataSetChanged();
         }
@@ -2114,10 +2237,7 @@ public class DailyStatsActivity extends AppCompatActivity {
     private void copyFromPreviousDay() {
         String prevDate = MyDate.getPreviousDayDateSQLFriendlyFormat(currentSqlDate);
         if (activeSection == DailyStatSection.GENERAL_STATS) {
-            if (!GeneralStatsStorage.hasSavedDay(this, prevDate)) {
-                Toast.makeText(this, "No saved General stats on " + prevDate, Toast.LENGTH_SHORT).show();
-                return;
-            }
+            if (!GeneralStatsStorage.hasSavedDay(this, prevDate)) { Toast.makeText(this, "No saved General stats on " + prevDate, Toast.LENGTH_SHORT).show(); return; }
             currentGeneralTable = GeneralStatsStorage.loadTable(this, prevDate).copyWithData();
             currentGeneralTable.setTopDateOverride("");
             onStructuredTableMutated();
@@ -2126,15 +2246,30 @@ public class DailyStatsActivity extends AppCompatActivity {
             return;
         }
         if (activeSection == DailyStatSection.LEARNING) {
-            if (!LearningExcelStorage.hasSavedDay(this, prevDate)) {
-                Toast.makeText(this, "No saved Learning data on " + prevDate, Toast.LENGTH_SHORT).show();
-                return;
-            }
+            if (!LearningExcelStorage.hasSavedDay(this, prevDate)) { Toast.makeText(this, "No saved Learning data on " + prevDate, Toast.LENGTH_SHORT).show(); return; }
             currentLearningTable = LearningExcelStorage.loadTable(this, prevDate).copyWithData();
             currentLearningTable.setTopDateOverride("");
             onStructuredTableMutated();
             learningAdapter.setTable(currentLearningTable, currentSqlDate);
             Toast.makeText(this, "Copied Learning from " + prevDate, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (activeSection == DailyStatSection.READING_BOOKS) {
+            if (!ReadingBooksStorage.hasSavedDay(this, prevDate)) { Toast.makeText(this, "No saved Reading books on " + prevDate, Toast.LENGTH_SHORT).show(); return; }
+            currentReadingTable = ReadingBooksStorage.loadTable(this, prevDate).copyWithData();
+            currentReadingTable.setTopDateOverride("");
+            onStructuredTableMutated();
+            readingAdapter.setTable(currentReadingTable, currentSqlDate);
+            Toast.makeText(this, "Copied Reading books from " + prevDate, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (activeSection == DailyStatSection.GAMING) {
+            if (!GamingStorage.hasSavedDay(this, prevDate)) { Toast.makeText(this, "No saved Gaming data on " + prevDate, Toast.LENGTH_SHORT).show(); return; }
+            currentGamingTable = GamingStorage.loadTable(this, prevDate).copyWithData();
+            currentGamingTable.setTopDateOverride("");
+            onStructuredTableMutated();
+            gamingAdapter.setTable(currentGamingTable, currentSqlDate);
+            Toast.makeText(this, "Copied Gaming from " + prevDate, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -2146,10 +2281,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         String shortDate = DailyStatsTemplateProvider.formatSqlDateToShort(currentSqlDate);
         List<DailyStatItem> cloned = new ArrayList<>();
         for (DailyStatItem item : prevItems) {
-            String txt = item.getText().replaceFirst(
-                    "^(?:----------\\s+)?\\d{2}\\.\\d{2}\\.\\d{2}\\s*$",
-                    shortDate
-            );
+            String txt = item.getText().replaceFirst("^(?:----------\\s+)?\\d{2}\\.\\d{2}\\.\\d{2}\\s*$", shortDate);
             cloned.add(new DailyStatItem(txt, item.isChecked()));
         }
         currentItems = cloned;
@@ -2160,13 +2292,12 @@ public class DailyStatsActivity extends AppCompatActivity {
 
     private void copySectionToClipboard() {
         String exported;
-        if (activeSection == DailyStatSection.GENERAL_STATS) {
-            exported = GeneralStatsStorage.exportReadableText(currentSqlDate, currentGeneralTable);
-        } else if (activeSection == DailyStatSection.LEARNING) {
-            exported = LearningExcelStorage.exportReadableText(currentSqlDate, currentLearningTable);
-        } else {
-            exported = ColorNoteParser.export(currentItems);
-        }
+        if (activeSection == DailyStatSection.GENERAL_STATS) exported = GeneralStatsStorage.exportReadableText(currentSqlDate, currentGeneralTable);
+        else if (activeSection == DailyStatSection.LEARNING) exported = LearningExcelStorage.exportReadableText(currentSqlDate, currentLearningTable);
+        else if (activeSection == DailyStatSection.READING_BOOKS) exported = ReadingBooksStorage.exportReadableText(currentSqlDate, currentReadingTable);
+        else if (activeSection == DailyStatSection.GAMING) exported = GamingStorage.exportReadableText(currentSqlDate, currentGamingTable);
+        else exported = ColorNoteParser.export(currentItems);
+
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(ClipData.newPlainText(activeSection.getDisplayName(), exported));
@@ -2175,13 +2306,11 @@ public class DailyStatsActivity extends AppCompatActivity {
     }
 
     private void saveCurrentAsTemplate() {
-        if (activeSection == DailyStatSection.GENERAL_STATS) {
-            GeneralStatsStorage.saveAsTemplate(this, currentGeneralTable);
-        } else if (activeSection == DailyStatSection.LEARNING) {
-            LearningExcelStorage.saveAsTemplate(this, currentLearningTable);
-        } else {
-            DailyStatsStorage.saveAsTemplate(this, activeSection, currentItems);
-        }
+        if (activeSection == DailyStatSection.GENERAL_STATS) GeneralStatsStorage.saveAsTemplate(this, currentGeneralTable);
+        else if (activeSection == DailyStatSection.LEARNING) LearningExcelStorage.saveAsTemplate(this, currentLearningTable);
+        else if (activeSection == DailyStatSection.READING_BOOKS) ReadingBooksStorage.saveAsTemplate(this, currentReadingTable);
+        else if (activeSection == DailyStatSection.GAMING) GamingStorage.saveAsTemplate(this, currentGamingTable);
+        else DailyStatsStorage.saveAsTemplate(this, activeSection, currentItems);
         Toast.makeText(this, activeSection.getDisplayName() + " saved as default template for new days!", Toast.LENGTH_SHORT).show();
     }
 
@@ -2197,6 +2326,14 @@ public class DailyStatsActivity extends AppCompatActivity {
                         currentLearningTable = LearningExcelStorage.resetDayToTemplate(this, currentSqlDate);
                         learningAdapter.setTable(currentLearningTable, currentSqlDate);
                         syncLearningIntoGeneralStatsForCurrentDate();
+                    } else if (activeSection == DailyStatSection.READING_BOOKS) {
+                        currentReadingTable = ReadingBooksStorage.resetDayToTemplate(this, currentSqlDate);
+                        readingAdapter.setTable(currentReadingTable, currentSqlDate);
+                        syncReadingIntoGeneralStatsForCurrentDate();
+                    } else if (activeSection == DailyStatSection.GAMING) {
+                        currentGamingTable = GamingStorage.resetDayToTemplate(this, currentSqlDate);
+                        gamingAdapter.setTable(currentGamingTable, currentSqlDate);
+                        syncGamingIntoGeneralStatsForCurrentDate();
                     } else {
                         currentItems = DailyStatsStorage.resetDayToTemplate(this, currentSqlDate, activeSection);
                         adapter.setItems(currentItems);
@@ -2223,11 +2360,26 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .setView(view)
                 .setPositiveButton("Import", (d, w) -> {
                     String raw = etImport.getText().toString();
-                    List<DailyStatItem> parsed = DailyStatsStorage.cleanLegacyDashes(ColorNoteParser.parse(raw));
-                    if (parsed.isEmpty()) {
-                        Toast.makeText(this, "No checklist items found", Toast.LENGTH_SHORT).show();
+                    if (activeSection == DailyStatSection.READING_BOOKS) {
+                        LearningExcelTable imported = ReadingBooksStorage.importFromColorNoteText(raw);
+                        if (imported.getTotalSubcategoryCount() == 0) { Toast.makeText(this, "No books found", Toast.LENGTH_SHORT).show(); return; }
+                        currentReadingTable = imported;
+                        onStructuredTableMutated();
+                        readingAdapter.setTable(currentReadingTable, currentSqlDate);
+                        Toast.makeText(this, "Imported " + imported.getTotalSubcategoryCount() + " books!", Toast.LENGTH_SHORT).show();
                         return;
                     }
+                    if (activeSection == DailyStatSection.GAMING) {
+                        LearningExcelTable imported = GamingStorage.importFromColorNoteText(raw);
+                        if (imported.getTotalSubcategoryCount() == 0) { Toast.makeText(this, "No games found", Toast.LENGTH_SHORT).show(); return; }
+                        currentGamingTable = imported;
+                        onStructuredTableMutated();
+                        gamingAdapter.setTable(currentGamingTable, currentSqlDate);
+                        Toast.makeText(this, "Imported " + imported.getTotalSubcategoryCount() + " games!", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    List<DailyStatItem> parsed = DailyStatsStorage.cleanLegacyDashes(ColorNoteParser.parse(raw));
+                    if (parsed.isEmpty()) { Toast.makeText(this, "No checklist items found", Toast.LENGTH_SHORT).show(); return; }
                     currentItems = parsed;
                     onListMutated();
                     adapter.setItems(currentItems);
@@ -2238,12 +2390,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        ThemeHelper.applyEditTextColors(
-                etImport,
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
-                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT)
-        );
+        styleDialogEditTexts(etImport);
     }
 
     private void handlePickedTxtUri(@Nullable Uri uri) {
@@ -2252,13 +2399,9 @@ public class DailyStatsActivity extends AppCompatActivity {
              BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
             StringBuilder sb = new StringBuilder();
             String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append("\n");
-            }
+            while ((line = reader.readLine()) != null) sb.append(line).append("\n");
             String content = sb.toString();
-            if (content.startsWith("\uFEFF")) {
-                content = content.substring(1);
-            }
+            if (content.startsWith("\uFEFF")) content = content.substring(1);
             pendingImportEditText.setText(content);
             Toast.makeText(this, "File loaded! Tap Import to apply.", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
@@ -2267,64 +2410,43 @@ public class DailyStatsActivity extends AppCompatActivity {
     }
 
     private void recalculateCurrentSectionHeader() {
-        if (activeSection == DailyStatSection.READING_BOOKS) {
-            int pages = StatsDurationParser.sumReadingBooksPages(currentItems);
-            boolean updated = false;
-            for (DailyStatItem item : currentItems) {
-                if (item.getText().trim().startsWith("Łączna ilość stron:")) {
-                    item.setText("Łączna ilość stron:\n-> " + (pages > 0 ? pages : "") + "/20");
-                    updated = true;
-                    break;
-                }
+        int mins = StatsDurationParser.sumItemsMinutes(activeSection, currentItems);
+        String formatted = mins > 0 ? StatsDurationParser.formatMinutes(mins) : "";
+        boolean updated = false;
+        for (DailyStatItem item : currentItems) {
+            if (item.getText().trim().startsWith("Łączny czas:")) {
+                item.setText("Łączny czas:\n-> " + formatted + (activeSection == DailyStatSection.HOBBY ? "/20'" : ""));
+                updated = true;
+                break;
             }
-            if (updated) {
-                onListMutated();
-                adapter.notifyDataSetChanged();
-                Toast.makeText(this, "Reading total: " + pages + "/20 str.", Toast.LENGTH_SHORT).show();
-            }
-        } else {
-            int mins = StatsDurationParser.sumItemsMinutes(activeSection, currentItems);
-            String formatted = mins > 0 ? StatsDurationParser.formatMinutes(mins) : "";
-            boolean updated = false;
-            for (DailyStatItem item : currentItems) {
-                if (item.getText().trim().startsWith("Łączny czas:")) {
-                    if (activeSection == DailyStatSection.HOBBY) {
-                        item.setText("Łączny czas:\n-> " + formatted + "/20'");
-                    } else {
-                        item.setText("Łączny czas:\n-> " + formatted);
-                    }
-                    updated = true;
-                    break;
-                }
-            }
-            if (updated) {
-                onListMutated();
-                adapter.notifyDataSetChanged();
-                Toast.makeText(this, "Section total: " + (formatted.isEmpty() ? "0'" : formatted), Toast.LENGTH_SHORT).show();
-            }
+        }
+        if (updated) {
+            onListMutated();
+            adapter.notifyDataSetChanged();
+            Toast.makeText(this, "Section total: " + (formatted.isEmpty() ? "0'" : formatted), Toast.LENGTH_SHORT).show();
         }
     }
 
     private void showSyncGeneralStatsDialog() {
         LearningExcelTable learningTable = (activeSection == DailyStatSection.LEARNING)
                 ? currentLearningTable : LearningExcelStorage.loadTable(this, currentSqlDate);
-        List<DailyStatItem> readingItems = (activeSection == DailyStatSection.READING_BOOKS)
-                ? currentItems : DailyStatsStorage.loadItems(this, currentSqlDate, DailyStatSection.READING_BOOKS);
+        LearningExcelTable readingTable = (activeSection == DailyStatSection.READING_BOOKS)
+                ? currentReadingTable : ReadingBooksStorage.loadTable(this, currentSqlDate);
         List<DailyStatItem> hobbyItems = (activeSection == DailyStatSection.HOBBY)
                 ? currentItems : DailyStatsStorage.loadItems(this, currentSqlDate, DailyStatSection.HOBBY);
-        List<DailyStatItem> gamingItems = (activeSection == DailyStatSection.GAMING)
-                ? currentItems : DailyStatsStorage.loadItems(this, currentSqlDate, DailyStatSection.GAMING);
+        LearningExcelTable gamingTable = (activeSection == DailyStatSection.GAMING)
+                ? currentGamingTable : GamingStorage.loadTable(this, currentSqlDate);
 
         int learnMins = learningTable.getTotalMinutes();
         int hobbyMins = StatsDurationParser.extractSectionTotalMinutes(DailyStatSection.HOBBY, hobbyItems);
-        int gamingMins = StatsDurationParser.extractSectionTotalMinutes(DailyStatSection.GAMING, gamingItems);
-        int pages = StatsDurationParser.extractReadingTotalPages(readingItems);
+        int gamingMins = gamingTable.getTotalMinutes();
+        int pages = readingTable.getTotalPages();
 
         int diffMins = learnMins - gamingMins;
-        String learnStr = learnMins > 0 ? StatsDurationParser.formatMinutes(learnMins) : "";
+        String learnStr = learnMins > 0 ? learningTable.getFormattedTimeExpression() : "";
         String hobbyStr = hobbyMins > 0 ? StatsDurationParser.formatMinutes(hobbyMins) : "";
-        String gamingStr = gamingMins > 0 ? StatsDurationParser.formatMinutes(gamingMins) : "";
-        String pagesStr = pages > 0 ? String.valueOf(pages) : "";
+        String gamingStr = gamingMins > 0 ? gamingTable.getFormattedTimeExpression() : "";
+        String pagesStr = pages > 0 ? readingTable.getFormattedPagesExpression() : "";
         String diffStr = (learnMins > 0 || gamingMins > 0) ? StatsDurationParser.formatSignedMinutes(diffMins) : "";
 
         String previewMsg = "Calculated from your 4 sections for " + currentSqlDate + ":\n\n"
@@ -2333,7 +2455,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 + "• Przeczytane strony: " + (pagesStr.isEmpty() ? "0" : pagesStr + " str.") + "\n"
                 + "• Czas grania: " + (gamingStr.isEmpty() ? "-" : gamingStr) + "\n"
                 + "• Nauka - Granie (Różnica): " + (diffStr.isEmpty() ? "-" : diffStr) + "\n\n"
-                + "Update General stats summary & matching Learning topics?";
+                + "Update General stats summary & matching topics?";
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Sync General stats")
@@ -2346,7 +2468,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                         currentGeneralTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
                         structuredRecyclerView.setAdapter(generalAdapter);
                     }
-                    applySyncedValuesToStructuredGeneralStats(learningTable, learnMins, hobbyMins, pages, gamingMins);
+                    applySyncedValuesToStructuredGeneralStats(learningTable, readingTable, gamingTable, hobbyMins);
                     GeneralStatsStorage.saveTable(this, currentSqlDate, currentGeneralTable);
                     generalAdapter.setTable(currentGeneralTable, currentSqlDate);
                     updateHeaderAndSectionButtons();
@@ -2360,41 +2482,30 @@ public class DailyStatsActivity extends AppCompatActivity {
 
     private void applySyncedValuesToStructuredGeneralStats(
             LearningExcelTable learningTable,
-            int learnMins, int hobbyMins, int pages, int gamingMins) {
+            LearningExcelTable readingTable,
+            LearningExcelTable gamingTable,
+            int hobbyMins) {
 
         GeneralStatsSyncHelper.syncLearningIntoGeneralStats(learningTable, currentGeneralTable);
+        GeneralStatsSyncHelper.syncReadingIntoGeneralStats(readingTable, currentGeneralTable);
+        GeneralStatsSyncHelper.syncGamingIntoGeneralStats(gamingTable, currentGeneralTable);
 
         currentGeneralTable.getCzasHobbyMetric().clearLogged();
         if (hobbyMins > 0) currentGeneralTable.getCzasHobbyMetric().addEntry(hobbyMins);
 
-        currentGeneralTable.getCzytanieStronMetric().clearLogged();
-        if (pages > 0) currentGeneralTable.getCzytanieStronMetric().addEntry(pages);
-
-        currentGeneralTable.getCzasGraniaMetric().clearLogged();
-        if (gamingMins > 0) currentGeneralTable.getCzasGraniaMetric().addEntry(gamingMins);
-
-        // Update Ogólne (Category 0)
         for (LearningCategory cat : currentGeneralTable.getCategories()) {
             if (cat.getNumber() == 0) {
                 for (LearningSubcategory sub : cat.getSubcategories()) {
-                    if ("1".equals(sub.getNumber()) && !sub.getActivities().isEmpty()) {
-                        for (LearningMetric m : sub.getActivities().get(0).getMetrics()) {
-                            if (m.getType() == LearningMetric.MetricType.PAGES) {
-                                m.clearLogged();
-                                if (pages > 0) m.addEntry(pages);
-                                if (pages >= 20) sub.setChecked(true);
-                                break;
-                            }
-                        }
-                    } else if ("2".equals(sub.getNumber()) && !sub.getActivities().isEmpty()) {
+                    if ("2".equals(sub.getNumber()) && !sub.getActivities().isEmpty()) {
                         for (LearningMetric m : sub.getActivities().get(0).getMetrics()) {
                             if (m.getType() == LearningMetric.MetricType.TIME) {
                                 m.clearLogged();
                                 if (hobbyMins > 0) m.addEntry(hobbyMins);
-                                if (hobbyMins >= 20) sub.setChecked(true);
+                                sub.setChecked(m.isTargetMet() || hobbyMins >= 20);
                                 break;
                             }
                         }
+                        break;
                     }
                 }
                 break;
