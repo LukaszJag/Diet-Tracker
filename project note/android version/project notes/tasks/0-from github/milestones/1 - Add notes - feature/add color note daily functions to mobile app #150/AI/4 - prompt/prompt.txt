@@ -1,0 +1,1 @@
+add possibilty to edit text for every element like main category, category and rest of elements

@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 
 public class DailyStatAdapter extends RecyclerView.Adapter<DailyStatAdapter.ViewHolder> {
 
-    private static final Pattern DATE_LINE_PATTERN = Pattern.compile("^-{4,}\\s*(\\d{2}\\.\\d{2}\\.\\d{2})\\s*$");
+    private static final Pattern DATE_LINE_PATTERN = Pattern.compile("^(?:-{4,}\\s*)?(\\d{2}\\.\\d{2}\\.\\d{2})\\s*$");
 
     public interface OnItemInteractionListener {
         void onItemClick(int position, DailyStatItem item);

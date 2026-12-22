@@ -1,0 +1,25 @@
+lets focus on learning section
+
+now every section in learning had been project based on excel table:
+
+I want to split like in excel
+
+second make posible to add time to every section that need it:
+
+about time:
+ /20' -> 20' mean 20 minutes 
+ 2"  mean to hours
+
+and I want ot add time like add 18 minutes so time will be:
+18'/20'
+next add 7':
+18' + 7' = 25'/20'
+
+handle this and we will continue modify
+
+create powershell script as before
+
+data:
+
+
+

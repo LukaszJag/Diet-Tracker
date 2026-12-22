@@ -1,0 +1,762 @@
+Here is the exact continuation to append directly after `// CHECKLIST ITEM DIALOGS (READING BOOKS, HOBBY, GAMING)` + newline + `    //` in `upgrade_general_stats_to_learning.ps1` (so the whole script is complete and ready to run):
+
+```powershell
+ =========================================================================
+
+    private void showItemContextMenu(View anchor, int position, DailyStatItem item) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, "Edit item");
+        popup.getMenu().add(0, 2, 1, item.isChecked() ? "Uncheck" : "Mark as Done {{u2713}}");
+        popup.getMenu().add(0, 3, 2, "Insert new item above");
+        popup.getMenu().add(0, 4, 3, "Insert new item below");
+        popup.getMenu().add(0, 5, 4, "Move up");
+        popup.getMenu().add(0, 6, 5, "Move down");
+        popup.getMenu().add(0, 7, 6, "Delete item");
+
+        popup.setOnMenuItemClickListener(menuItem -> {
+            switch (menuItem.getItemId()) {
+                case 1:
+                    showEditItemDialog(position, item, false);
+                    return true;
+                case 2:
+                    item.setChecked(!item.isChecked());
+                    onListMutated();
+                    adapter.notifyItemChanged(position);
+                    return true;
+                case 3:
+                    showEditItemDialog(position, null, true);
+                    return true;
+                case 4:
+                    showEditItemDialog(position + 1, null, true);
+                    return true;
+                case 5:
+                    if (position > 0) {
+                        Collections.swap(currentItems, position, position - 1);
+                        onListMutated();
+                        adapter.notifyDataSetChanged();
+                    }
+                    return true;
+                case 6:
+                    if (position < currentItems.size() - 1) {
+                        Collections.swap(currentItems, position, position + 1);
+                        onListMutated();
+                        adapter.notifyDataSetChanged();
+                    }
+                    return true;
+                case 7:
+                    confirmDeleteItem(position);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        popup.show();
+    }
+
+    private void confirmDeleteItem(int position) {
+        if (position < 0 || position >= currentItems.size()) return;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Delete item")
+                .setMessage("Remove this item from " + activeSection.getDisplayName() + "?")
+                .setPositiveButton("Delete", (d, w) -> {
+                    currentItems.remove(position);
+                    onListMutated();
+                    adapter.notifyDataSetChanged();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void showEditItemDialog(int targetIndex, @Nullable DailyStatItem existingItem, boolean isInsertMode) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_edit_daily_stat_item, null);
+
+        TextView tvTitle = dialogView.findViewById(R.id.tvEditDailyItemTitle);
+        EditText etText = dialogView.findViewById(R.id.etEditDailyItemText);
+        CheckBox cbChecked = dialogView.findViewById(R.id.cbEditDailyItemChecked);
+
+        tvTitle.setText(isInsertMode
+                ? "Add item (" + activeSection.getDisplayName() + ")"
+                : "Edit item (" + activeSection.getDisplayName() + ")");
+
+        if (existingItem != null) {
+            etText.setText(existingItem.getText());
+            etText.setSelection(etText.getText().length());
+            cbChecked.setChecked(existingItem.isChecked());
+        } else {
+            cbChecked.setChecked(false);
+        }
+
+        setupQuickChip(dialogView.findViewById(R.id.chipInsertArrow), etText, "-> ");
+        setupQuickChip(dialogView.findViewById(R.id.chipInsertHour), etText, "\"");
+        setupQuickChip(dialogView.findViewById(R.id.chipInsertMin), etText, "'");
+        setupQuickChip(dialogView.findViewById(R.id.chipInsert20m), etText, "-> /20'");
+        setupQuickChip(dialogView.findViewById(R.id.chipInsert4p), etText, "-> /4 str.");
+        setupQuickChip(dialogView.findViewById(R.id.chipInsert10), etText, "-> /10");
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setPositiveButton("Save", (d, w) -> {
+                    String updatedText = etText.getText().toString();
+                    if (updatedText.trim().isEmpty()) {
+                        Toast.makeText(this, "Text cannot be empty", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    boolean checked = cbChecked.isChecked();
+                    if (isInsertMode) {
+                        DailyStatItem newItem = new DailyStatItem(updatedText, checked);
+                        if (targetIndex >= 0 && targetIndex <= currentItems.size()) {
+                            currentItems.add(targetIndex, newItem);
+                        } else {
+                            currentItems.add(newItem);
+                        }
+                    } else if (existingItem != null) {
+                        existingItem.setText(updatedText);
+                        existingItem.setChecked(checked);
+                    }
+                    onListMutated();
+                    adapter.notifyDataSetChanged();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+
+        if (!isInsertMode && existingItem != null && targetIndex >= 0) {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "Delete", (d, w) -> confirmDeleteItem(targetIndex));
+        }
+
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        ThemeHelper.applyEditTextColors(
+                etText,
+                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
+                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
+                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT)
+        );
+        tvTitle.setTextColor(AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT));
+        cbChecked.setTextColor(AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT));
+    }
+
+    private void setupQuickChip(Button chip, EditText target, String insertValue) {
+        if (chip == null) return;
+        chip.setOnClickListener(v -> {
+            int start = Math.max(target.getSelectionStart(), 0);
+            int end = Math.max(target.getSelectionEnd(), 0);
+            target.getText().replace(Math.min(start, end), Math.max(start, end), insertValue);
+        });
+    }
+
+    // =========================================================================
+    // TOOLBAR MENU & CROSS-SECTION ACTIONS
+    // =========================================================================
+
+    private void showToolbarPopupMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, "Sync General stats from sections");
+        menu.getMenu().add(0, 2, 1, "Copy section from previous day");
+        if (!isStructuredSection()) {
+            menu.getMenu().add(0, 3, 2, "Import ColorNote .txt / Paste");
+            menu.getMenu().add(0, 4, 3, "Copy list as ColorNote .txt");
+        } else {
+            menu.getMenu().add(0, 4, 3, "Copy " + activeSection.getDisplayName() + " as text");
+        }
+        menu.getMenu().add(0, 5, 4, "Save current as template");
+        menu.getMenu().add(0, 6, 5, "Reset day to template");
+        menu.getMenu().add(0, 7, 6, "Reset custom template to original");
+        menu.getMenu().add(0, 8, 7, isStructuredSection()
+                ? "Clear all logged entries"
+                : "Uncheck all items");
+        menu.getMenu().add(0, 9, 8, "UI Style (Dark / Excel / App Theme)");
+
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    showSyncGeneralStatsDialog();
+                    return true;
+                case 2:
+                    copyFromPreviousDay();
+                    return true;
+                case 3:
+                    showImportColorNoteDialog();
+                    return true;
+                case 4:
+                    copySectionToClipboard();
+                    return true;
+                case 5:
+                    saveCurrentAsTemplate();
+                    return true;
+                case 6:
+                    confirmResetDay();
+                    return true;
+                case 7:
+                    if (activeSection == DailyStatSection.GENERAL_STATS) {
+                        GeneralStatsStorage.resetCustomTemplateToDefault(this);
+                    } else if (activeSection == DailyStatSection.LEARNING) {
+                        LearningExcelStorage.resetCustomTemplateToDefault(this);
+                    } else {
+                        DailyStatsStorage.resetCustomTemplateToDefault(this, activeSection);
+                    }
+                    Toast.makeText(this, "Custom template cleared; original restored", Toast.LENGTH_SHORT).show();
+                    return true;
+                case 8:
+                    clearOrUncheckSection();
+                    return true;
+                case 9:
+                    showStylePickerDialog();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        menu.show();
+    }
+
+    private void showStylePickerDialog() {
+        String[] modes = new String[]{
+                "Dark ColorNote Style (Default)",
+                "Excel Table Colors",
+                "App Theme Colors"
+        };
+        int current = DailyStatsStorage.getUiStyleMode(this);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Choose Daily stats style")
+                .setSingleChoiceItems(modes, current, (d, which) -> {
+                    DailyStatsStorage.setUiStyleMode(this, which);
+                    applyStyle();
+                    d.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void clearOrUncheckSection() {
+        if (isStructuredSection()) {
+            LearningExcelTable table = getActiveTable();
+            if (table.isGeneralStatsMode()) {
+                table.getCzasNaukiMetric().clearLogged();
+                table.getCzasHobbyMetric().clearLogged();
+                table.getCzytanieStronMetric().clearLogged();
+                table.getCzasGraniaMetric().clearLogged();
+            }
+            for (LearningCategory cat : table.getCategories()) {
+                for (LearningSubcategory sub : cat.getSubcategories()) {
+                    sub.setChecked(false);
+                    for (LearningActivityRow act : sub.getActivities()) {
+                        for (LearningMetric m : act.getMetrics()) {
+                            m.clearLogged();
+                        }
+                    }
+                }
+            }
+            table.setComment("");
+            onStructuredTableMutated();
+        } else {
+            for (DailyStatItem s : currentItems) {
+                s.setChecked(false);
+            }
+            onListMutated();
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    private void copyFromPreviousDay() {
+        String prevDate = MyDate.getPreviousDayDateSQLFriendlyFormat(currentSqlDate);
+        if (activeSection == DailyStatSection.GENERAL_STATS) {
+            if (!GeneralStatsStorage.hasSavedDay(this, prevDate)) {
+                Toast.makeText(this, "No saved General stats on " + prevDate, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            currentGeneralTable = GeneralStatsStorage.loadTable(this, prevDate).copyWithData();
+            currentGeneralTable.setTopDateOverride("");
+            onStructuredTableMutated();
+            generalAdapter.setTable(currentGeneralTable, currentSqlDate);
+            Toast.makeText(this, "Copied General stats from " + prevDate, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (activeSection == DailyStatSection.LEARNING) {
+            if (!LearningExcelStorage.hasSavedDay(this, prevDate)) {
+                Toast.makeText(this, "No saved Learning data on " + prevDate, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            currentLearningTable = LearningExcelStorage.loadTable(this, prevDate).copyWithData();
+            currentLearningTable.setTopDateOverride("");
+            onStructuredTableMutated();
+            learningAdapter.setTable(currentLearningTable, currentSqlDate);
+            Toast.makeText(this, "Copied Learning from " + prevDate, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (!DailyStatsStorage.hasSavedDay(this, prevDate, activeSection)) {
+            Toast.makeText(this, "No saved data on " + prevDate + " for " + activeSection.getDisplayName(), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<DailyStatItem> prevItems = DailyStatsStorage.loadItems(this, prevDate, activeSection);
+        String shortDate = DailyStatsTemplateProvider.formatSqlDateToShort(currentSqlDate);
+        List<DailyStatItem> cloned = new ArrayList<>();
+        for (DailyStatItem item : prevItems) {
+            String txt = item.getText().replaceFirst(
+                    "^(?:----------\\s+)?\\d{2}\\.\\d{2}\\.\\d{2}\\s*$",
+                    shortDate
+            );
+            cloned.add(new DailyStatItem(txt, item.isChecked()));
+        }
+        currentItems = cloned;
+        onListMutated();
+        adapter.setItems(currentItems);
+        Toast.makeText(this, "Copied from " + prevDate, Toast.LENGTH_SHORT).show();
+    }
+
+    private void copySectionToClipboard() {
+        String exported;
+        if (activeSection == DailyStatSection.GENERAL_STATS) {
+            exported = GeneralStatsStorage.exportReadableText(currentSqlDate, currentGeneralTable);
+        } else if (activeSection == DailyStatSection.LEARNING) {
+            exported = LearningExcelStorage.exportReadableText(currentSqlDate, currentLearningTable);
+        } else {
+            exported = ColorNoteParser.export(currentItems);
+        }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText(activeSection.getDisplayName(), exported));
+            Toast.makeText(this, "Copied to clipboard!", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void saveCurrentAsTemplate() {
+        if (activeSection == DailyStatSection.GENERAL_STATS) {
+            GeneralStatsStorage.saveAsTemplate(this, currentGeneralTable);
+        } else if (activeSection == DailyStatSection.LEARNING) {
+            LearningExcelStorage.saveAsTemplate(this, currentLearningTable);
+        } else {
+            DailyStatsStorage.saveAsTemplate(this, activeSection, currentItems);
+        }
+        Toast.makeText(this, activeSection.getDisplayName() + " saved as default template for new days!", Toast.LENGTH_SHORT).show();
+    }
+
+    private void confirmResetDay() {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Reset " + activeSection.getDisplayName())
+                .setMessage("Reset " + currentSqlDate + " back to template? Your edits for this day will be cleared.")
+                .setPositiveButton("Reset", (d, w) -> {
+                    if (activeSection == DailyStatSection.GENERAL_STATS) {
+                        currentGeneralTable = GeneralStatsStorage.resetDayToTemplate(this, currentSqlDate);
+                        generalAdapter.setTable(currentGeneralTable, currentSqlDate);
+                    } else if (activeSection == DailyStatSection.LEARNING) {
+                        currentLearningTable = LearningExcelStorage.resetDayToTemplate(this, currentSqlDate);
+                        learningAdapter.setTable(currentLearningTable, currentSqlDate);
+                    } else {
+                        currentItems = DailyStatsStorage.resetDayToTemplate(this, currentSqlDate, activeSection);
+                        adapter.setItems(currentItems);
+                    }
+                    updateHeaderAndSectionButtons();
+                    Toast.makeText(this, "Reset to template", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void showImportColorNoteDialog() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_import_colornote, null);
+        EditText etImport = view.findViewById(R.id.etImportColorNoteText);
+        Button btnPickFile = view.findViewById(R.id.btnPickColorNoteFile);
+        pendingImportEditText = etImport;
+
+        btnPickFile.setOnClickListener(v -> openTxtLauncher.launch(new String[]{"text/plain", "*/*"}));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Import into " + activeSection.getDisplayName())
+                .setView(view)
+                .setPositiveButton("Import", (d, w) -> {
+                    String raw = etImport.getText().toString();
+                    List<DailyStatItem> parsed = DailyStatsStorage.cleanLegacyDashes(ColorNoteParser.parse(raw));
+                    if (parsed.isEmpty()) {
+                        Toast.makeText(this, "No checklist items found", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    currentItems = parsed;
+                    onListMutated();
+                    adapter.setItems(currentItems);
+                    Toast.makeText(this, "Imported " + parsed.size() + " items!", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .setOnDismissListener(d -> pendingImportEditText = null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        ThemeHelper.applyEditTextColors(
+                etImport,
+                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT),
+                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT),
+                AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT)
+        );
+    }
+
+    private void handlePickedTxtUri(@Nullable Uri uri) {
+        if (uri == null || pendingImportEditText == null) return;
+        try (InputStream is = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append("\n");
+            }
+            String content = sb.toString();
+            if (content.startsWith("\uFEFF")) {
+                content = content.substring(1);
+            }
+            pendingImportEditText.setText(content);
+            Toast.makeText(this, "File loaded! Tap Import to apply.", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Failed to read file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void recalculateCurrentSectionHeader() {
+        if (activeSection == DailyStatSection.READING_BOOKS) {
+            int pages = StatsDurationParser.sumReadingBooksPages(currentItems);
+            boolean updated = false;
+            for (DailyStatItem item : currentItems) {
+                if (item.getText().trim().startsWith("{{u0141}}{{u0105}}czna ilo{{u015B}}{{u0107}} stron:")) {
+                    item.setText("{{u0141}}{{u0105}}czna ilo{{u015B}}{{u0107}} stron:\n-> " + (pages > 0 ? pages : "") + "/20");
+                    updated = true;
+                    break;
+                }
+            }
+            if (updated) {
+                onListMutated();
+                adapter.notifyDataSetChanged();
+                Toast.makeText(this, "Reading total: " + pages + "/20 str.", Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            int mins = StatsDurationParser.sumItemsMinutes(activeSection, currentItems);
+            String formatted = mins > 0 ? StatsDurationParser.formatMinutes(mins) : "";
+            boolean updated = false;
+            for (DailyStatItem item : currentItems) {
+                if (item.getText().trim().startsWith("{{u0141}}{{u0105}}czny czas:")) {
+                    if (activeSection == DailyStatSection.HOBBY) {
+                        item.setText("{{u0141}}{{u0105}}czny czas:\n-> " + formatted + "/20'");
+                    } else {
+                        item.setText("{{u0141}}{{u0105}}czny czas:\n-> " + formatted);
+                    }
+                    updated = true;
+                    break;
+                }
+            }
+            if (updated) {
+                onListMutated();
+                adapter.notifyDataSetChanged();
+                Toast.makeText(this, "Section total: " + (formatted.isEmpty() ? "0'" : formatted), Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void showSyncGeneralStatsDialog() {
+        LearningExcelTable learningTable = (activeSection == DailyStatSection.LEARNING)
+                ? currentLearningTable : LearningExcelStorage.loadTable(this, currentSqlDate);
+        List<DailyStatItem> readingItems = (activeSection == DailyStatSection.READING_BOOKS)
+                ? currentItems : DailyStatsStorage.loadItems(this, currentSqlDate, DailyStatSection.READING_BOOKS);
+        List<DailyStatItem> hobbyItems = (activeSection == DailyStatSection.HOBBY)
+                ? currentItems : DailyStatsStorage.loadItems(this, currentSqlDate, DailyStatSection.HOBBY);
+        List<DailyStatItem> gamingItems = (activeSection == DailyStatSection.GAMING)
+                ? currentItems : DailyStatsStorage.loadItems(this, currentSqlDate, DailyStatSection.GAMING);
+
+        int learnMins = learningTable.getTotalMinutes();
+        int hobbyMins = StatsDurationParser.extractSectionTotalMinutes(DailyStatSection.HOBBY, hobbyItems);
+        int gamingMins = StatsDurationParser.extractSectionTotalMinutes(DailyStatSection.GAMING, gamingItems);
+        int pages = StatsDurationParser.extractReadingTotalPages(readingItems);
+
+        int diffMins = learnMins - gamingMins;
+        String learnStr = learnMins > 0 ? StatsDurationParser.formatMinutes(learnMins) : "";
+        String hobbyStr = hobbyMins > 0 ? StatsDurationParser.formatMinutes(hobbyMins) : "";
+        String gamingStr = gamingMins > 0 ? StatsDurationParser.formatMinutes(gamingMins) : "";
+        String pagesStr = pages > 0 ? String.valueOf(pages) : "";
+        String diffStr = (learnMins > 0 || gamingMins > 0) ? StatsDurationParser.formatSignedMinutes(diffMins) : "";
+
+        String previewMsg = "Calculated from your 4 sections for " + currentSqlDate + ":\n\n"
+                + "{{u2022}} Czas nauki: " + (learnStr.isEmpty() ? "-" : learnStr) + "\n"
+                + "{{u2022}} Czas hobby: " + (hobbyStr.isEmpty() ? "-" : hobbyStr) + "\n"
+                + "{{u2022}} Przeczytane strony: " + (pagesStr.isEmpty() ? "0" : pagesStr + " str.") + "\n"
+                + "{{u2022}} Czas grania: " + (gamingStr.isEmpty() ? "-" : gamingStr) + "\n"
+                + "{{u2022}} Nauka - Granie (R{{u00F3}}{{u017C}}nica): " + (diffStr.isEmpty() ? "-" : diffStr) + "\n\n"
+                + "Update General stats summary & matching Learning topics?";
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Sync General stats")
+                .setMessage(previewMsg)
+                .setPositiveButton("Apply", (d, w) -> {
+                    if (activeSection != DailyStatSection.GENERAL_STATS) {
+                        activeSection = DailyStatSection.GENERAL_STATS;
+                        recyclerView.setVisibility(View.GONE);
+                        structuredRecyclerView.setVisibility(View.VISIBLE);
+                        currentGeneralTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
+                        structuredRecyclerView.setAdapter(generalAdapter);
+                    }
+                    applySyncedValuesToStructuredGeneralStats(learningTable, learnMins, hobbyMins, pages, gamingMins);
+                    GeneralStatsStorage.saveTable(this, currentSqlDate, currentGeneralTable);
+                    generalAdapter.setTable(currentGeneralTable, currentSqlDate);
+                    updateHeaderAndSectionButtons();
+                    Toast.makeText(this, "General stats updated!", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void applySyncedValuesToStructuredGeneralStats(
+            LearningExcelTable learningTable,
+            int learnMins, int hobbyMins, int pages, int gamingMins) {
+
+        currentGeneralTable.getCzasNaukiMetric().clearLogged();
+        if (learnMins > 0) currentGeneralTable.getCzasNaukiMetric().addEntry(learnMins);
+
+        currentGeneralTable.getCzasHobbyMetric().clearLogged();
+        if (hobbyMins > 0) currentGeneralTable.getCzasHobbyMetric().addEntry(hobbyMins);
+
+        currentGeneralTable.getCzytanieStronMetric().clearLogged();
+        if (pages > 0) currentGeneralTable.getCzytanieStronMetric().addEntry(pages);
+
+        currentGeneralTable.getCzasGraniaMetric().clearLogged();
+        if (gamingMins > 0) currentGeneralTable.getCzasGraniaMetric().addEntry(gamingMins);
+
+        // Update Ogólne (Category 0)
+        for (LearningCategory cat : currentGeneralTable.getCategories()) {
+            if (cat.getNumber() == 0) {
+                for (LearningSubcategory sub : cat.getSubcategories()) {
+                    if ("1".equals(sub.getNumber()) && !sub.getActivities().isEmpty()) {
+                        for (LearningMetric m : sub.getActivities().get(0).getMetrics()) {
+                            if (m.getType() == LearningMetric.MetricType.PAGES) {
+                                m.clearLogged();
+                                if (pages > 0) m.addEntry(pages);
+                                if (pages >= 20) sub.setChecked(true);
+                                break;
+                            }
+                        }
+                    } else if ("2".equals(sub.getNumber()) && !sub.getActivities().isEmpty()) {
+                        for (LearningMetric m : sub.getActivities().get(0).getMetrics()) {
+                            if (m.getType() == LearningMetric.MetricType.TIME) {
+                                m.clearLogged();
+                                if (hobbyMins > 0) m.addEntry(hobbyMins);
+                                if (hobbyMins >= 20) sub.setChecked(true);
+                                break;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // Update Nauka subcategories (Categories 1..16)
+            LearningCategory matchLearnCat = null;
+            for (LearningCategory lc : learningTable.getCategories()) {
+                if (lc.getNumber() == cat.getNumber()) {
+                    matchLearnCat = lc;
+                    break;
+                }
+            }
+            if (matchLearnCat == null) continue;
+
+            for (LearningSubcategory genSub : cat.getSubcategories()) {
+                LearningSubcategory matchLearnSub = null;
+                for (LearningSubcategory ls : matchLearnCat.getSubcategories()) {
+                    if (genSub.getNumber().equalsIgnoreCase(ls.getNumber())) {
+                        matchLearnSub = ls;
+                        break;
+                    }
+                }
+                if (matchLearnSub == null) continue;
+
+                int subMins = matchLearnSub.getTotalMinutes();
+                int subPages = matchLearnSub.getTotalPages();
+
+                boolean updatedTime = false;
+                boolean updatedPages = false;
+                for (LearningActivityRow act : genSub.getActivities()) {
+                    for (LearningMetric gm : act.getMetrics()) {
+                        if (gm.getType() == LearningMetric.MetricType.TIME && !updatedTime) {
+                            gm.clearLogged();
+                            if (subMins > 0) gm.addEntry(subMins);
+                            updatedTime = true;
+                        } else if (gm.getType() == LearningMetric.MetricType.PAGES && !updatedPages) {
+                            gm.clearLogged();
+                            if (subPages > 0) gm.addEntry(subPages);
+                            updatedPages = true;
+                        }
+                    }
+                }
+                if (matchLearnSub.isChecked() || subMins >= 20) {
+                    genSub.setChecked(true);
+                }
+            }
+        }
+    }
+}
+'@
+
+# ==============================================================================
+# 9. Update Unit Tests
+# ==============================================================================
+Write-Utf8File -FilePath $TestPath -Content @'
+package com.lukaszjag.diet_tracker_android;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.ColorNoteParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsTemplateProvider;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTemplateProvider;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+
+import org.junit.Test;
+
+import java.util.List;
+
+public class DailyStatsToolsTest {
+
+    @Test
+    public void durationParsingMatchesOriginalFormats() {
+        assertEquals(72, StatsDurationParser.parseDurationMinutes("-> 1\"12'"));
+        assertEquals(71, StatsDurationParser.parseDurationMinutes("-> 48' + 23' = 1\"11'"));
+        assertEquals(71, StatsDurationParser.parseDurationMinutes("-> 48' + 23'"));
+        assertEquals(12, StatsDurationParser.parseDurationMinutes("-> 12'"));
+        assertEquals(72, StatsDurationParser.parseDurationMinutes("-> 1\"12'/20'"));
+        assertEquals(0, StatsDurationParser.parseDurationMinutes("-> /20'"));
+        assertEquals(0, StatsDurationParser.parseDurationMinutes("-> 4/4 str."));
+        assertEquals("+1\"", StatsDurationParser.formatSignedMinutes(72 - 12));
+    }
+
+    @Test
+    public void colorNoteParserPreservesMultilineAndCheckedState() {
+        String sample = "[ ] Czas nauki:\n-> 1\"12'\nCzas hobby:\n-> 48'\n[V] 2. Hobby -> 1\"11'/20'\n";
+        List<DailyStatItem> parsed = ColorNoteParser.parse(sample);
+
+        assertEquals(2, parsed.size());
+        assertFalse(parsed.get(0).isChecked());
+        assertTrue(parsed.get(0).getText().contains("Czas hobby:"));
+        assertTrue(parsed.get(1).isChecked());
+        assertEquals("2. Hobby -> 1\"11'/20'", parsed.get(1).getText());
+    }
+
+    @Test
+    public void learningMetricChainedTimeAdditionMatchesSpec() {
+        LearningMetric m = new LearningMetric(LearningMetric.MetricType.TIME, "20'");
+        assertEquals("/20'", m.getDisplayText());
+        assertFalse(m.isTargetMet());
+
+        m.addEntry(18);
+        assertEquals("18'/20'", m.getDisplayText());
+        assertEquals(18, m.getLoggedMinutes());
+        assertFalse(m.isTargetMet());
+
+        m.addEntry(7);
+        assertEquals("18' + 7' = 25'/20'", m.getDisplayText());
+        assertEquals(25, m.getLoggedMinutes());
+        assertTrue(m.isTargetMet());
+
+        LearningMetric blankMetric = new LearningMetric(LearningMetric.MetricType.TIME, "");
+        blankMetric.addEntry(18);
+        assertEquals("18'", blankMetric.getDisplayText());
+        blankMetric.addEntry(7);
+        assertEquals("18' + 7' = 25'", blankMetric.getDisplayText());
+
+        LearningMetric twoHourTest = new LearningMetric(LearningMetric.MetricType.TIME, "2\"");
+        twoHourTest.addEntry(72);
+        twoHourTest.addEntry(48);
+        assertEquals("1\"12' + 48' = 2\"/2\"", twoHourTest.getDisplayText());
+        assertTrue(twoHourTest.isTargetMet());
+    }
+
+    @Test
+    public void learningExcelTemplateAndEditableFieldsRoundtrip() {
+        LearningExcelTable table = LearningExcelTemplateProvider.buildDefaultExcelTable();
+        assertEquals(16, table.getCategories().size());
+        assertEquals("1 - Java ecosystem", table.getCategories().get(0).getDarkDisplayText());
+
+        table.setTopBannerText("Custom Banner");
+        table.setTopTotalLabel("Total Time:");
+        table.setTopTotalTarget("4\"");
+        table.setSumaLabel("Sum");
+        table.setKomentarzLabel("Notes");
+
+        LearningCategory cat0 = table.getCategories().get(0);
+        cat0.setName("1 - Java Custom");
+        cat0.setDarkDisplayOverride("1 - Java Override");
+        cat0.getSubcategories().get(0).setName("Core Java");
+        cat0.getSubcategories().get(0).setOgolneLabel("Summary:");
+        cat0.getSubcategories().get(0).getActivities().get(0).setName("Book");
+
+        LearningExcelTable blankCopy = table.copyBlank();
+        assertEquals("Custom Banner", blankCopy.getTopBannerText());
+        assertEquals("Total Time:", blankCopy.getTopTotalLabel());
+        assertEquals("4\"", blankCopy.getTopTotalTarget());
+        assertEquals("Sum", blankCopy.getSumaLabel());
+        assertEquals("Notes", blankCopy.getKomentarzLabel());
+        assertEquals("1 - Java Override", blankCopy.getCategories().get(0).getDarkDisplayText());
+        assertEquals("Core Java", blankCopy.getCategories().get(0).getSubcategories().get(0).getName());
+        assertEquals("Summary:", blankCopy.getCategories().get(0).getSubcategories().get(0).getOgolneLabel());
+        assertEquals("Book", blankCopy.getCategories().get(0).getSubcategories().get(0).getActivities().get(0).getName());
+    }
+
+    @Test
+    public void generalStatsTemplateSupportsLearningFeaturesAndDiffMath() {
+        LearningExcelTable gen = GeneralStatsTemplateProvider.buildDefaultGeneralStatsTable();
+        assertTrue(gen.isGeneralStatsMode());
+        assertEquals(2, gen.getOgolneTotalCount());
+        assertEquals(39, gen.getNaukaTotalCount());
+
+        // Add 18' then 7' to 1. Java inside General stats Nauka
+        LearningMetric javaTime = gen.getCategories().get(1).getSubcategories().get(0).getActivities().get(0).getMetrics().get(1);
+        javaTime.addEntry(18);
+        javaTime.addEntry(7);
+        assertEquals("18' + 7' = 25'/20'", javaTime.getDisplayText());
+        assertEquals(25, gen.getEffectiveNaukaMinutes());
+
+        // Gaming 12' -> Nauka - Granie difference = +13'
+        gen.getCzasGraniaMetric().addEntry(12);
+        assertEquals(13, gen.getNaukaMinusGranieMinutes());
+        assertEquals("+13'", StatsDurationParser.formatSignedMinutes(gen.getNaukaMinusGranieMinutes()));
+
+        // JSON roundtrip preserves General stats metrics & mode
+        LearningExcelTable restored = LearningExcelTable.fromJsonObject(gen.toJsonObject());
+        assertTrue(restored.isGeneralStatsMode());
+        assertEquals(25, restored.getEffectiveNaukaMinutes());
+        assertEquals(12, restored.getEffectiveGamingMinutes());
+        assertEquals(13, restored.getNaukaMinusGranieMinutes());
+    }
+
+    @Test
+    public void legacyDashStrippingPreservesContent() {
+        assertEquals("1 - Java ecosystem", DailyStatsStorage.stripLongDashes("1 -------------------------------------------------------------------- Java ecosystem"));
+        assertEquals("22.12.26", DailyStatsStorage.stripLongDashes("---------- 22.12.26"));
+        assertEquals("Czytanie ksi{{u0105}}{{u017C}}ek", DailyStatsStorage.stripLongDashes("----------------- Czytanie ksi{{u0105}}{{u017C}}ek -----------------------"));
+        assertEquals("1. Java:\n-> 18'/20'", DailyStatsStorage.stripLongDashes("1. Java:\n-> 18'/20'"));
+    }
+}
+'@
+
+Write-Host ""
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host " General stats upgraded with all Learning features cleanly!      " -ForegroundColor Cyan
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host "Next step:" -ForegroundColor Yellow
+Write-Host "  cd ..\.." -ForegroundColor White
+Write-Host "  .\gradlew.bat testDebugUnitTest assembleDebug" -ForegroundColor White
+```
+
+### Run it & rebuild:
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\upgrade_general_stats_to_learning.ps1
+cd ..\..
+.\gradlew.bat testDebugUnitTest assembleDebug
+```

@@ -22,17 +22,35 @@ public class DailyStatsStorage {
     private static final String TEMPLATES_DIR = "templates";
     private static final String PREFS_NAME = "DailyStatsPrefs";
     private static final String KEY_ORIGINAL_DARK_STYLE = "use_original_dark_style";
+    private static final String KEY_UI_STYLE_MODE = "ui_style_mode";
+
+    public static final int STYLE_DARK_COLORNOTE = 0;
+    public static final int STYLE_EXCEL_COLORS = 1;
+    public static final int STYLE_APP_THEME = 2;
+
+    public static int getUiStyleMode(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (prefs.contains(KEY_UI_STYLE_MODE)) {
+            return prefs.getInt(KEY_UI_STYLE_MODE, STYLE_DARK_COLORNOTE);
+        }
+        boolean oldDark = prefs.getBoolean(KEY_ORIGINAL_DARK_STYLE, true);
+        return oldDark ? STYLE_DARK_COLORNOTE : STYLE_APP_THEME;
+    }
+
+    public static void setUiStyleMode(Context context, int mode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_UI_STYLE_MODE, mode)
+                .putBoolean(KEY_ORIGINAL_DARK_STYLE, mode != STYLE_APP_THEME)
+                .apply();
+    }
 
     public static boolean isOriginalDarkStyle(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_ORIGINAL_DARK_STYLE, true);
+        return getUiStyleMode(context) != STYLE_APP_THEME;
     }
 
     public static void setOriginalDarkStyle(Context context, boolean enabled) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_ORIGINAL_DARK_STYLE, enabled)
-                .apply();
+        setUiStyleMode(context, enabled ? STYLE_DARK_COLORNOTE : STYLE_APP_THEME);
     }
 
     private static File getDailyFile(Context context, String sqlDate, DailyStatSection section) {
@@ -56,7 +74,7 @@ public class DailyStatsStorage {
         if (dayFile.exists()) {
             List<DailyStatItem> loaded = readJsonFile(dayFile);
             if (loaded != null) {
-                return loaded;
+                return cleanLegacyDashes(loaded);
             }
         }
         return DailyStatsTemplateProvider.instantiateTemplate(loadTemplate(context, section), sqlDate);
@@ -72,7 +90,7 @@ public class DailyStatsStorage {
         if (templateFile.exists()) {
             List<DailyStatItem> loaded = readJsonFile(templateFile);
             if (loaded != null && !loaded.isEmpty()) {
-                return loaded;
+                return cleanLegacyDashes(loaded);
             }
         }
         return DailyStatsTemplateProvider.getDefaultTemplate(section);
@@ -84,8 +102,8 @@ public class DailyStatsStorage {
             for (DailyStatItem item : currentItems) {
                 String text = item.getText();
                 text = text.replaceFirst(
-                        "^(----------\\s+)\\d{2}\\.\\d{2}\\.\\d{2}\\s*$",
-                        "$1" + DailyStatsTemplateProvider.DATE_PLACEHOLDER
+                        "^(?:----------\\s+)?\\d{2}\\.\\d{2}\\.\\d{2}\\s*$",
+                        DailyStatsTemplateProvider.DATE_PLACEHOLDER
                 );
                 templateItems.add(new DailyStatItem(text, false));
             }
@@ -106,6 +124,37 @@ public class DailyStatsStorage {
         if (templateFile.exists()) {
             templateFile.delete();
         }
+    }
+
+    public static List<DailyStatItem> cleanLegacyDashes(List<DailyStatItem> items) {
+        List<DailyStatItem> cleaned = new ArrayList<>();
+        if (items == null) return cleaned;
+        for (DailyStatItem item : items) {
+            if (item.isPureSeparatorLine()) continue;
+            String t = stripLongDashes(item.getText());
+            if (!t.isEmpty()) {
+                cleaned.add(new DailyStatItem(item.getId(), t, item.isChecked()));
+            }
+        }
+        return cleaned;
+    }
+
+    public static String stripLongDashes(String text) {
+        if (text == null) return "";
+        String[] lines = text.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.matches(".*-{4,}.*")) {
+                String trimmed = line.trim();
+                if (trimmed.matches("^(?:-\\s*->\\s*)?(\\d+)\\s+-{4,}\\s*(.+)$")) {
+                    line = trimmed.replaceFirst("^(?:-\\s*->\\s*)?(\\d+)\\s+-{4,}\\s*(.+)$", "$1 - $2");
+                } else {
+                    line = trimmed.replaceAll("-{4,}", "").replaceAll("\\s{2,}", " ").trim();
+                }
+                lines[i] = line;
+            }
+        }
+        return String.join("\n", lines).trim();
     }
 
     private static List<DailyStatItem> readJsonFile(File file) {

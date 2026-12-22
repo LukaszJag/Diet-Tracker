@@ -7,12 +7,12 @@
     android:background="#000000"
     android:orientation="vertical">
 
-    <!-- Top Toolbar (ColorNote-style green header) -->
+    <!-- Top Toolbar -->
     <LinearLayout
         android:id="@+id/dailyStatsToolbar"
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:background="#0A6E0A"
+        android:background="#2B2B2B"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="6dp"
@@ -88,7 +88,7 @@
         android:id="@+id/dailyStatsDateBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#141414"
+        android:background="#111111"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="8dp"
@@ -119,8 +119,8 @@
             android:gravity="center"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
-            android:text="Today &#x2022; 20.12.26"
-            android:textColor="#26A69A"
+            android:text="Today &#x2022; 22.12.26"
+            android:textColor="#4DB6AC"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -163,7 +163,7 @@
         android:id="@+id/dailyStatsSectionsBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#141414"
+        android:background="#111111"
         android:orientation="vertical"
         android:paddingStart="8dp"
         android:paddingTop="2dp"
@@ -269,12 +269,12 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Active Section Info & Quick Sync/Total Strip -->
+    <!-- Active Section Info & Quick Action Strip -->
     <LinearLayout
         android:id="@+id/dailyStatsSummaryBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#1B1B1B"
+        android:background="#171717"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="10dp"
@@ -287,9 +287,29 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="General stats | Checked: 0/0"
-            android:textColor="#B0B0B0"
+            android:text="General stats | Og&#243;lne: 0/2"
+            android:textColor="#9E9E9E"
             android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnSectionSecondaryAction"
+            style="?android:attr/buttonStyleSmall"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:layout_marginEnd="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="8dp"
+            android:paddingTop="0dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="0dp"
+            android:text="Collapse All"
+            android:textAllCaps="false"
+            android:textSize="10sp"
+            android:visibility="gone"
+            app:backgroundTint="@null" />
 
         <Button
             android:id="@+id/btnSectionQuickAction"
@@ -310,12 +330,22 @@
             app:backgroundTint="@null" />
     </LinearLayout>
 
-    <!-- Checklist RecyclerView -->
+    <!-- Checklist RecyclerView (Reading books, Hobby, Gaming) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvDailyStats"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:scrollbars="vertical"
+        android:visibility="gone" />
+
+    <!-- Structured Table RecyclerView (General stats & Learning) -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvLearningExcel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
         android:scrollbars="vertical" />
 
 </LinearLayout>

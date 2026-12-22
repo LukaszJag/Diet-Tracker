@@ -102,17 +102,6 @@
                     android:minWidth="0dp"
                     android:text="/10"
                     android:textSize="11sp" />
-
-                <Button
-                    android:id="@+id/chipInsertSep"
-                    style="?android:attr/buttonStyleSmall"
-                    android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:text="----"
-                    android:textSize="11sp" />
             </LinearLayout>
         </HorizontalScrollView>
 

@@ -47,13 +47,14 @@ public class DailyStatItem {
     public boolean isPureSeparatorLine() {
         if (text == null) return false;
         String trimmed = text.trim();
-        return !trimmed.isEmpty() && trimmed.matches("^[-\\s]{5,}$");
+        return !trimmed.isEmpty() && trimmed.matches("^[-\\s]{4,}$");
     }
 
     public boolean isCategoryDividerLine() {
         if (text == null) return false;
         String trimmed = text.trim();
         return trimmed.matches("^(?:-\\s*->\\s*)?\\d+\\s*-{4,}.*")
+                || trimmed.matches("^\\d+\\s+[-\\u2013]\\s+.+")
                 || trimmed.matches("^-{4,}.*-{4,}$");
     }
 
@@ -61,9 +62,15 @@ public class DailyStatItem {
         if (text == null) return false;
         String trimmed = text.trim();
         if (isPureSeparatorLine() || isCategoryDividerLine()) return true;
-        if (trimmed.matches("^-{4,}\\s*\\d{2}\\.\\d{2}\\.\\d{2}\\s*$")) return true;
-        return trimmed.startsWith("Ogólne\n")
+        if (trimmed.matches("^(?:-{4,}\\s*)?\\d{2}\\.\\d{2}\\.\\d{2}\\s*$")) return true;
+        return trimmed.equals("Czytanie książek")
+                || trimmed.equals("Hobby")
+                || trimmed.equals("Granie")
+                || trimmed.equals("Nauka - Główne")
+                || trimmed.startsWith("Ogólne\n")
+                || trimmed.equals("Ogólne")
                 || trimmed.startsWith("Nauka\n")
+                || trimmed.equals("Nauka")
                 || trimmed.startsWith("Czas nauki:")
                 || trimmed.startsWith("Nauka - Granie:")
                 || trimmed.startsWith("Łączny czas:")
