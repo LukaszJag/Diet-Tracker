@@ -1,0 +1,3 @@
+Now add this all data from Daily stats to my azure database but first promose possible options of handle this data in tables and after I choose apply this solution to my project
+
+

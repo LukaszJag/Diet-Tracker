@@ -14,10 +14,12 @@ public class LearningExcelTable {
     public static final String DEFAULT_GENERAL_TOP_BANNER = "Statystyki";
     public static final String DEFAULT_GAMING_TOP_BANNER = "Granie";
     public static final String DEFAULT_READING_TOP_BANNER = "Czytanie książek";
+    public static final String DEFAULT_HOBBY_TOP_BANNER = "Hobby";
     public static final String DEFAULT_TOP_TOTAL_LABEL = "Łączny czas:";
     public static final String DEFAULT_TOP_TOTAL_TARGET = "3\"";
     public static final String DEFAULT_GAMING_TOTAL_TARGET = "4\"";
     public static final String DEFAULT_READING_TOTAL_TARGET = "20";
+    public static final String DEFAULT_HOBBY_TOTAL_TARGET = "20'";
     public static final String DEFAULT_SUMA_LABEL = "Suma";
     public static final String DEFAULT_KOMENTARZ_LABEL = "Komentarz";
 
@@ -32,6 +34,7 @@ public class LearningExcelTable {
     private boolean generalStatsMode = false;
     private boolean gamingMode = false;
     private boolean readingMode = false;
+    private boolean hobbyMode = false;
 
     private final List<LearningCategory> categories = new ArrayList<>();
     private String comment = "";
@@ -65,17 +68,9 @@ public class LearningExcelTable {
         this.comment = comment != null ? comment : "";
     }
 
-    public boolean isGeneralStatsMode() {
-        return generalStatsMode;
-    }
-
-    public void setGeneralStatsMode(boolean generalStatsMode) {
-        this.generalStatsMode = generalStatsMode;
-    }
-
-    public boolean isGamingMode() {
-        return gamingMode;
-    }
+    public boolean isGeneralStatsMode() { return generalStatsMode; }
+    public void setGeneralStatsMode(boolean generalStatsMode) { this.generalStatsMode = generalStatsMode; }
+    public boolean isGamingMode() { return gamingMode; }
 
     public void setGamingMode(boolean gamingMode) {
         this.gamingMode = gamingMode;
@@ -87,9 +82,7 @@ public class LearningExcelTable {
         }
     }
 
-    public boolean isReadingMode() {
-        return readingMode;
-    }
+    public boolean isReadingMode() { return readingMode; }
 
     public void setReadingMode(boolean readingMode) {
         this.readingMode = readingMode;
@@ -104,75 +97,55 @@ public class LearningExcelTable {
         }
     }
 
-    public List<LearningCategory> getCategories() {
-        return categories;
+    public boolean isHobbyMode() { return hobbyMode; }
+
+    public void setHobbyMode(boolean hobbyMode) {
+        this.hobbyMode = hobbyMode;
+        if (hobbyMode && (DEFAULT_TOP_BANNER.equals(topBannerText) || DEFAULT_GENERAL_TOP_BANNER.equals(topBannerText))) {
+            this.topBannerText = DEFAULT_HOBBY_TOP_BANNER;
+        }
+        if (hobbyMode && DEFAULT_TOP_TOTAL_TARGET.equals(topTotalTarget)) {
+            this.topTotalTarget = DEFAULT_HOBBY_TOTAL_TARGET;
+        }
     }
 
-    public String getComment() {
-        return comment;
-    }
-
-    public void setComment(String comment) {
-        this.comment = comment != null ? comment : "";
-    }
+    public List<LearningCategory> getCategories() { return categories; }
+    public String getComment() { return comment; }
+    public void setComment(String comment) { this.comment = comment != null ? comment : ""; }
 
     public String getTopBannerText() {
-        if (topBannerText != null && !topBannerText.trim().isEmpty()) {
-            return topBannerText;
-        }
+        if (topBannerText != null && !topBannerText.trim().isEmpty()) return topBannerText;
         if (gamingMode) return DEFAULT_GAMING_TOP_BANNER;
         if (readingMode) return DEFAULT_READING_TOP_BANNER;
+        if (hobbyMode) return DEFAULT_HOBBY_TOP_BANNER;
         return generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER;
     }
 
     public void setTopBannerText(String topBannerText) {
         String fallback = gamingMode ? DEFAULT_GAMING_TOP_BANNER
                 : (readingMode ? DEFAULT_READING_TOP_BANNER
-                : (generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER));
+                : (hobbyMode ? DEFAULT_HOBBY_TOP_BANNER
+                : (generalStatsMode ? DEFAULT_GENERAL_TOP_BANNER : DEFAULT_TOP_BANNER)));
         this.topBannerText = (topBannerText != null && !topBannerText.trim().isEmpty()) ? topBannerText : fallback;
     }
 
-    public String getTopDateOverride() {
-        return topDateOverride != null ? topDateOverride : "";
-    }
-
-    public void setTopDateOverride(String topDateOverride) {
-        this.topDateOverride = topDateOverride != null ? topDateOverride.trim() : "";
-    }
-
-    public String getTopTotalLabel() {
-        return (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL;
-    }
-
-    public void setTopTotalLabel(String topTotalLabel) {
-        this.topTotalLabel = (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL;
-    }
+    public String getTopDateOverride() { return topDateOverride != null ? topDateOverride : ""; }
+    public void setTopDateOverride(String topDateOverride) { this.topDateOverride = topDateOverride != null ? topDateOverride.trim() : ""; }
+    public String getTopTotalLabel() { return (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL; }
+    public void setTopTotalLabel(String topTotalLabel) { this.topTotalLabel = (topTotalLabel != null && !topTotalLabel.trim().isEmpty()) ? topTotalLabel : DEFAULT_TOP_TOTAL_LABEL; }
 
     public String getTopTotalTarget() {
         if (topTotalTarget != null) return topTotalTarget;
         if (readingMode) return DEFAULT_READING_TOTAL_TARGET;
+        if (hobbyMode) return DEFAULT_HOBBY_TOTAL_TARGET;
         return gamingMode ? DEFAULT_GAMING_TOTAL_TARGET : DEFAULT_TOP_TOTAL_TARGET;
     }
 
-    public void setTopTotalTarget(String topTotalTarget) {
-        this.topTotalTarget = topTotalTarget != null ? topTotalTarget.trim() : "";
-    }
-
-    public String getSumaLabel() {
-        return (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL;
-    }
-
-    public void setSumaLabel(String sumaLabel) {
-        this.sumaLabel = (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL;
-    }
-
-    public String getKomentarzLabel() {
-        return (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL;
-    }
-
-    public void setKomentarzLabel(String komentarzLabel) {
-        this.komentarzLabel = (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL;
-    }
+    public void setTopTotalTarget(String topTotalTarget) { this.topTotalTarget = topTotalTarget != null ? topTotalTarget.trim() : ""; }
+    public String getSumaLabel() { return (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL; }
+    public void setSumaLabel(String sumaLabel) { this.sumaLabel = (sumaLabel != null && !sumaLabel.trim().isEmpty()) ? sumaLabel : DEFAULT_SUMA_LABEL; }
+    public String getKomentarzLabel() { return (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL; }
+    public void setKomentarzLabel(String komentarzLabel) { this.komentarzLabel = (komentarzLabel != null && !komentarzLabel.trim().isEmpty()) ? komentarzLabel : DEFAULT_KOMENTARZ_LABEL; }
 
     public LearningMetric getCzasNaukiMetric() { return czasNaukiMetric; }
     public LearningMetric getCzasHobbyMetric() { return czasHobbyMetric; }
@@ -196,17 +169,13 @@ public class LearningExcelTable {
 
     public int getTotalMinutes() {
         int sum = 0;
-        for (LearningCategory cat : categories) {
-            sum += cat.getTotalMinutes();
-        }
+        for (LearningCategory cat : categories) sum += cat.getTotalMinutes();
         return sum;
     }
 
     public int getTotalSubcategoryCount() {
         int count = 0;
-        for (LearningCategory cat : categories) {
-            count += cat.getSubcategories().size();
-        }
+        for (LearningCategory cat : categories) count += cat.getSubcategories().size();
         return count;
     }
 
@@ -216,9 +185,7 @@ public class LearningExcelTable {
         for (LearningCategory cat : categories) {
             if (generalStatsMode && cat.getNumber() <= 0) continue;
             for (LearningSubcategory sub : cat.getSubcategories()) {
-                if (sub.getTotalMinutes() > 0) {
-                    nonEmptySubs.add(sub);
-                }
+                if (sub.getTotalMinutes() > 0) nonEmptySubs.add(sub);
             }
         }
         if (nonEmptySubs.size() == 1) {
@@ -227,9 +194,7 @@ public class LearningExcelTable {
                 for (LearningMetric m : act.getMetrics()) {
                     if (m.getType() == LearningMetric.MetricType.TIME) {
                         if (!m.getEntries().isEmpty()) {
-                            for (int v : m.getEntries()) {
-                                if (v > 0) chunks.add(v);
-                            }
+                            for (int v : m.getEntries()) if (v > 0) chunks.add(v);
                         } else if (m.getLoggedMinutes() > 0) {
                             chunks.add(m.getLoggedMinutes());
                         }
@@ -237,9 +202,7 @@ public class LearningExcelTable {
                 }
             }
         } else {
-            for (LearningSubcategory sub : nonEmptySubs) {
-                chunks.add(sub.getTotalMinutes());
-            }
+            for (LearningSubcategory sub : nonEmptySubs) chunks.add(sub.getTotalMinutes());
         }
         return chunks;
     }
@@ -247,9 +210,7 @@ public class LearningExcelTable {
     public String getFormattedTimeExpression() {
         List<Integer> chunks = getDisplayTimeChunks();
         if (chunks.isEmpty()) return "";
-        if (chunks.size() == 1) {
-            return StatsDurationParser.formatMinutes(chunks.get(0));
-        }
+        if (chunks.size() == 1) return StatsDurationParser.formatMinutes(chunks.get(0));
         StringBuilder sb = new StringBuilder();
         int sum = 0;
         for (int i = 0; i < chunks.size(); i++) {
@@ -271,9 +232,7 @@ public class LearningExcelTable {
                     for (LearningMetric m : act.getMetrics()) {
                         if (m.getType() == LearningMetric.MetricType.PAGES) {
                             if (!m.getEntries().isEmpty()) {
-                                for (int v : m.getEntries()) {
-                                    if (v > 0) chunks.add(v);
-                                }
+                                for (int v : m.getEntries()) if (v > 0) chunks.add(v);
                             } else if (m.getLoggedPages() > 0) {
                                 chunks.add(m.getLoggedPages());
                             }
@@ -288,9 +247,7 @@ public class LearningExcelTable {
     public String getFormattedPagesExpression() {
         List<Integer> chunks = getDisplayPageChunks();
         if (chunks.isEmpty()) return "";
-        if (chunks.size() == 1) {
-            return String.valueOf(chunks.get(0));
-        }
+        if (chunks.size() == 1) return String.valueOf(chunks.get(0));
         int sum = chunks.get(0);
         StringBuilder sb = new StringBuilder(String.valueOf(sum));
         for (int i = 1; i < chunks.size(); i++) {
@@ -304,24 +261,18 @@ public class LearningExcelTable {
     public int getNaukaSubcategoriesMinutes() {
         int sum = 0;
         for (LearningCategory cat : categories) {
-            if (!generalStatsMode || cat.getNumber() > 0) {
-                sum += cat.getTotalMinutes();
-            }
+            if (!generalStatsMode || cat.getNumber() > 0) sum += cat.getTotalMinutes();
         }
         return sum;
     }
 
     public int getEffectiveNaukaMinutes() {
-        if (czasNaukiMetric != null && czasNaukiMetric.hasLoggedData()) {
-            return czasNaukiMetric.getLoggedMinutes();
-        }
+        if (czasNaukiMetric != null && czasNaukiMetric.hasLoggedData()) return czasNaukiMetric.getLoggedMinutes();
         return getNaukaSubcategoriesMinutes();
     }
 
     public int getEffectiveHobbyMinutes() {
-        if (czasHobbyMetric != null && czasHobbyMetric.hasLoggedData()) {
-            return czasHobbyMetric.getLoggedMinutes();
-        }
+        if (czasHobbyMetric != null && czasHobbyMetric.hasLoggedData()) return czasHobbyMetric.getLoggedMinutes();
         for (LearningCategory cat : categories) {
             if (cat.getNumber() == 0 && cat.getSubcategories().size() >= 2) {
                 return cat.getSubcategories().get(1).getTotalMinutes();
@@ -331,9 +282,7 @@ public class LearningExcelTable {
     }
 
     public int getEffectiveReadingPages() {
-        if (czytanieStronMetric != null && czytanieStronMetric.hasLoggedData()) {
-            return czytanieStronMetric.getLoggedPages();
-        }
+        if (czytanieStronMetric != null && czytanieStronMetric.hasLoggedData()) return czytanieStronMetric.getLoggedPages();
         for (LearningCategory cat : categories) {
             if (cat.getNumber() == 0 && !cat.getSubcategories().isEmpty()) {
                 return cat.getSubcategories().get(0).getTotalPages();
@@ -354,9 +303,7 @@ public class LearningExcelTable {
         int count = 0;
         for (LearningCategory cat : categories) {
             if (cat.getNumber() == 0) {
-                for (LearningSubcategory sub : cat.getSubcategories()) {
-                    if (sub.isChecked()) count++;
-                }
+                for (LearningSubcategory sub : cat.getSubcategories()) if (sub.isChecked()) count++;
             }
         }
         return count;
@@ -365,9 +312,7 @@ public class LearningExcelTable {
     public int getOgolneTotalCount() {
         int count = 0;
         for (LearningCategory cat : categories) {
-            if (cat.getNumber() == 0) {
-                count += cat.getSubcategories().size();
-            }
+            if (cat.getNumber() == 0) count += cat.getSubcategories().size();
         }
         return count;
     }
@@ -376,9 +321,7 @@ public class LearningExcelTable {
         int count = 0;
         for (LearningCategory cat : categories) {
             if (cat.getNumber() > 0) {
-                for (LearningSubcategory sub : cat.getSubcategories()) {
-                    if (sub.isChecked()) count++;
-                }
+                for (LearningSubcategory sub : cat.getSubcategories()) if (sub.isChecked()) count++;
             }
         }
         return count;
@@ -387,18 +330,14 @@ public class LearningExcelTable {
     public int getNaukaTotalCount() {
         int count = 0;
         for (LearningCategory cat : categories) {
-            if (cat.getNumber() > 0) {
-                count += cat.getSubcategories().size();
-            }
+            if (cat.getNumber() > 0) count += cat.getSubcategories().size();
         }
         return count;
     }
 
     public int getTotalPages() {
         int sum = 0;
-        for (LearningCategory cat : categories) {
-            sum += cat.getTotalPages();
-        }
+        for (LearningCategory cat : categories) sum += cat.getTotalPages();
         return sum;
     }
 
@@ -413,9 +352,7 @@ public class LearningExcelTable {
         for (LearningCategory cat : categories) {
             for (LearningSubcategory sub : cat.getSubcategories()) {
                 for (LearningActivityRow row : sub.getActivities()) {
-                    for (LearningMetric m : row.getMetrics()) {
-                        if (m.hasLoggedData()) count++;
-                    }
+                    for (LearningMetric m : row.getMetrics()) if (m.hasLoggedData()) count++;
                 }
             }
         }
@@ -424,13 +361,12 @@ public class LearningExcelTable {
 
     public LearningExcelTable copyBlank() {
         List<LearningCategory> copied = new ArrayList<>();
-        for (LearningCategory cat : categories) {
-            copied.add(cat.copyBlank());
-        }
+        for (LearningCategory cat : categories) copied.add(cat.copyBlank());
         LearningExcelTable t = new LearningExcelTable(copied, "");
         t.setGeneralStatsMode(generalStatsMode);
         t.setGamingMode(gamingMode);
         t.setReadingMode(readingMode);
+        t.setHobbyMode(hobbyMode);
         t.setTopBannerText(topBannerText);
         t.setTopDateOverride("");
         t.setTopTotalLabel(topTotalLabel);
@@ -454,13 +390,12 @@ public class LearningExcelTable {
 
     public LearningExcelTable copyWithData() {
         List<LearningCategory> copied = new ArrayList<>();
-        for (LearningCategory cat : categories) {
-            copied.add(cat.copyWithData());
-        }
+        for (LearningCategory cat : categories) copied.add(cat.copyWithData());
         LearningExcelTable t = new LearningExcelTable(copied, comment);
         t.setGeneralStatsMode(generalStatsMode);
         t.setGamingMode(gamingMode);
         t.setReadingMode(readingMode);
+        t.setHobbyMode(hobbyMode);
         t.setTopBannerText(topBannerText);
         t.setTopDateOverride(topDateOverride);
         t.setTopTotalLabel(topTotalLabel);
@@ -488,6 +423,7 @@ public class LearningExcelTable {
             obj.put("generalStatsMode", generalStatsMode);
             obj.put("gamingMode", gamingMode);
             obj.put("readingMode", readingMode);
+            obj.put("hobbyMode", hobbyMode);
             obj.put("comment", comment);
             obj.put("topBannerText", getTopBannerText());
             obj.put("topDateOverride", getTopDateOverride());
@@ -511,9 +447,7 @@ public class LearningExcelTable {
             }
 
             JSONArray arr = new JSONArray();
-            for (LearningCategory cat : categories) {
-                arr.put(cat.toJsonObject());
-            }
+            for (LearningCategory cat : categories) arr.put(cat.toJsonObject());
             obj.put("categories", arr);
         } catch (JSONException ignored) {}
         return obj;
@@ -534,6 +468,7 @@ public class LearningExcelTable {
         table.setGeneralStatsMode(obj.optBoolean("generalStatsMode", false));
         table.setGamingMode(obj.optBoolean("gamingMode", false));
         table.setReadingMode(obj.optBoolean("readingMode", false));
+        table.setHobbyMode(obj.optBoolean("hobbyMode", false));
 
         if (obj.has("topBannerText") && !obj.isNull("topBannerText")) {
             String banner = obj.optString("topBannerText", table.getTopBannerText());
@@ -545,18 +480,10 @@ public class LearningExcelTable {
             dateOv = dateOv.replaceAll("-{4,}", "").trim();
             table.setTopDateOverride(dateOv);
         }
-        if (obj.has("topTotalLabel") && !obj.isNull("topTotalLabel")) {
-            table.setTopTotalLabel(obj.optString("topTotalLabel", DEFAULT_TOP_TOTAL_LABEL));
-        }
-        if (obj.has("topTotalTarget") && !obj.isNull("topTotalTarget")) {
-            table.setTopTotalTarget(obj.optString("topTotalTarget", table.getTopTotalTarget()));
-        }
-        if (obj.has("sumaLabel") && !obj.isNull("sumaLabel")) {
-            table.setSumaLabel(obj.optString("sumaLabel", DEFAULT_SUMA_LABEL));
-        }
-        if (obj.has("komentarzLabel") && !obj.isNull("komentarzLabel")) {
-            table.setKomentarzLabel(obj.optString("komentarzLabel", DEFAULT_KOMENTARZ_LABEL));
-        }
+        if (obj.has("topTotalLabel") && !obj.isNull("topTotalLabel")) table.setTopTotalLabel(obj.optString("topTotalLabel", DEFAULT_TOP_TOTAL_LABEL));
+        if (obj.has("topTotalTarget") && !obj.isNull("topTotalTarget")) table.setTopTotalTarget(obj.optString("topTotalTarget", table.getTopTotalTarget()));
+        if (obj.has("sumaLabel") && !obj.isNull("sumaLabel")) table.setSumaLabel(obj.optString("sumaLabel", DEFAULT_SUMA_LABEL));
+        if (obj.has("komentarzLabel") && !obj.isNull("komentarzLabel")) table.setKomentarzLabel(obj.optString("komentarzLabel", DEFAULT_KOMENTARZ_LABEL));
 
         if (obj.has("czasNaukiMetric") && !obj.isNull("czasNaukiMetric")) {
             LearningMetric m = LearningMetric.fromJsonObject(obj.optJSONObject("czasNaukiMetric"));

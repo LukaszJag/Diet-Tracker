@@ -1,0 +1,2 @@
+I choose:
+Option 3: Hybrid — Section JSON + Normalized Item Logs + Templates (3 tables) — Recommended

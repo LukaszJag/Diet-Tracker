@@ -1,0 +1,101 @@
+Before applying any code changes, here is how your current Azure integration works (sending T-SQL queries via `GetFromSQLDatabase.runAzureQueryAIChat` to `api/AndroidAzure` against `[diet_tracker_schema]`) and **3 table design options** for storing your **Daily stats** data in Azure SQL.
+
+---
+
+### Option 1: Section Snapshot + Summary Columns (`2 tables`) — **Simplest & Fastest**
+
+Stores each `(day_date, section_id)` as a single row containing extracted daily summary columns (for quick SQL reporting) plus `payload_json` (exact lossless state of the Android UI).
+
+**Tables in `[diet_tracker_schema]`:**
+1. **`daily_stats_days`**
+   - `id` (`INT IDENTITY PRIMARY KEY`)
+   - `day_date` (`DATE NOT NULL`) — e.g. `2026-12-23`
+   - `section_id` (`NVARCHAR(50) NOT NULL`) — `general_stats`, `learning`, `reading_books`, `hobby`, `gaming`
+   - `total_minutes` (`INT NOT NULL DEFAULT 0`) — total time for that section (for `general_stats`, effective Nauka minutes)
+   - `total_pages` (`INT NOT NULL DEFAULT 0`)
+   - `hobby_minutes` (`INT NOT NULL DEFAULT 0`) — populated on `general_stats`
+   - `gaming_minutes` (`INT NOT NULL DEFAULT 0`) — populated on `general_stats`
+   - `diff_minutes` (`INT NOT NULL DEFAULT 0`) — `Nauka - Granie` on `general_stats`
+   - `checked_count` (`INT NOT NULL DEFAULT 0`)
+   - `total_count` (`INT NOT NULL DEFAULT 0`)
+   - `comment_text` (`NVARCHAR(MAX) NULL`)
+   - `payload_json` (`NVARCHAR(MAX) NOT NULL`) — full `LearningExcelTable` JSON (all categories, topics, activities, targets, chained entries `18' + 7' = 25'`, colors, custom labels)
+   - `updated_at` (`DATETIME2 NOT NULL DEFAULT GETDATE()`)
+   - `CONSTRAINT UQ_daily_stats_days UNIQUE (day_date, section_id)`
+
+2. **`daily_stats_templates`**
+   - `section_id` (`NVARCHAR(50) PRIMARY KEY`)
+   - `payload_json` (`NVARCHAR(MAX) NOT NULL`)
+   - `updated_at` (`DATETIME2 NOT NULL DEFAULT GETDATE()`)
+
+- **Pros:**
+  - Single `MERGE` query to save and single `SELECT` to load a day (very fast over mobile HTTP).
+  - 100% lossless UI fidelity (chained sums like `6 + 22 = 28`, custom colors, collapse state, custom labels).
+  - Daily totals (`total_minutes`, `total_pages`, `diff_minutes`, `checked_count`) are directly queryable in SQL/Power BI without parsing JSON.
+- **Cons:**
+  - Per-topic / per-book / per-game breakdowns (e.g., *"how many hours total did I play CS2 this month?"*) require T-SQL `OPENJSON(...)` queries against `payload_json`.
+
+---
+
+### Option 2: Fully Normalized Relational Tables (`4 tables`) — **Pure Relational SQL**
+
+Breaks every section, category, topic/book/game/hobby, activity, and metric into traditional SQL rows with foreign keys (no JSON blobs).
+
+**Tables in `[diet_tracker_schema]`:**
+1. **`daily_stats_days`** (`id`, `day_date`, `section_id`, `top_banner`, `top_total_label`, `top_total_target`, `comment_text`, `updated_at`)
+2. **`daily_stats_categories`** (`id`, `day_row_id`, `category_number`, `category_name`, `bg_color_hex`, `dark_override`, `is_collapsed`, `sort_order`)
+3. **`daily_stats_items`** (`id`, `category_row_id`, `item_number`, `item_name`, `activity_name`, `metric_type`, `target_text`, `entries_csv`, `logged_value`, `custom_text`, `is_checked`, `sort_order`)
+4. **`daily_stats_templates`** (`id`, `section_id`, `payload_json` or normalized template tables)
+
+- **Pros:**
+  - Standard relational SQL everywhere (`JOIN`, `GROUP BY`, `SUM`) — great if other desktop apps write directly to individual item rows.
+- **Cons:**
+  - `Learning` + `General stats` have ~100–200 metric rows per day. Every edit or day creation via your single-endpoint `api/AndroidAzure` requires batching ~100+ `INSERT`/`MERGE` SQL statements or rebuilding rows on save, which is slower and harder to keep conflict-free on mobile.
+
+---
+
+### Option 3: Hybrid — Section JSON + Normalized Item Logs + Templates (`3 tables`) — **Recommended**
+
+Combines **Option 1's speed and lossless UI** with a **clean relational analytics table** (`daily_stats_item_logs`) containing only items where you actually logged time/pages/counts or marked Done.
+
+**Tables in `[diet_tracker_schema]`:**
+1. **`daily_stats_days`** *(same as Option 1)*
+   - Fast 1-query load/save for the Android UI + daily summary columns (`total_minutes`, `total_pages`, `hobby_minutes`, `gaming_minutes`, `diff_minutes`, `checked_count`, `total_count`, `payload_json`, `updated_at`).
+2. **`daily_stats_item_logs`** *(relational analytics table for SQL & Power BI)*
+   - `id` (`BIGINT IDENTITY PRIMARY KEY`)
+   - `day_date` (`DATE NOT NULL`)
+   - `section_id` (`NVARCHAR(50) NOT NULL`) — `learning`, `reading_books`, `hobby`, `gaming`, `general_stats`
+   - `category_name` (`NVARCHAR(200) NULL`) — e.g. `1 - Java ecosystem`
+   - `item_number` (`NVARCHAR(20) NULL`) — e.g. `1`, `3`, `4`
+   - `item_name` (`NVARCHAR(300) NOT NULL`) — e.g. `Java`, `Przypadki Robinsona Kruzoe`, `Szachy`, `CS2`
+   - `activity_name` (`NVARCHAR(300) NULL`) — e.g. `Książka`, `P+R`, `Granie z Graczem`
+   - `metric_type` (`NVARCHAR(20) NOT NULL`) — `TIME`, `PAGES`, `COUNT`
+   - `logged_value` (`INT NOT NULL DEFAULT 0`) — numeric minutes (`25`), pages (`28`), or count (`2`)
+   - `logged_expression` (`NVARCHAR(200) NULL`) — e.g. `18' + 7' = 25'/20'` or `6 + 22 = 28`
+   - `is_checked` (`BIT NOT NULL DEFAULT 0`)
+   - `updated_at` (`DATETIME2 NOT NULL DEFAULT GETDATE()`)
+   - *(On save for a `(day_date, section_id)`, deletes old log rows for that day+section and inserts only the active/logged/checked rows — typically ~5–20 rows instead of 150 empty template rows.)*
+3. **`daily_stats_templates`** *(cross-device template sync)*
+   - `section_id` (`NVARCHAR(50) PRIMARY KEY`)
+   - `payload_json` (`NVARCHAR(MAX) NOT NULL`)
+   - `updated_at` (`DATETIME2 NOT NULL DEFAULT GETDATE()`)
+
+- **Pros:**
+  - Android loads and saves in **1–2 fast SQL queries** with zero UI lag and full offline local caching.
+  - Easy **Power BI / SQL queries** on individual books, games, hobbies, and learning topics (e.g., `SELECT item_name, SUM(logged_value) FROM [diet_tracker_schema].[daily_stats_item_logs] WHERE section_id = 'gaming' GROUP BY item_name`).
+  - Custom templates (your book list, game list, hobbies) sync between devices too.
+- **Cons:**
+  - 3 tables instead of 2, and `daily_stats_item_logs` is maintained by the Android app on save.
+
+---
+
+### How Sync Would Work in the App (for whichever option you pick)
+- **Offline-first (like `AppSettings`):** Every tap still saves locally to device storage immediately (no UI freeze if internet is slow/offline), then syncs asynchronously to Azure SQL.
+- **Cloud pull:** Opening **Daily stats** or switching to a date checks Azure SQL and pulls newer cloud data (plus an option in the `⋮` menu to **Sync Now** and **Upload All Existing Local Days to Azure**).
+
+---
+
+### Please Confirm Before I Implement:
+1. **Which option do you prefer?** (**Option 1**, **Option 2**, or **Option 3**)
+2. **Table creation:** Do you want a `.sql` script to run manually in **SSMS / Azure Data Studio** (recommended if the API DB user lacks `CREATE TABLE` DDL permissions), or should the app also auto-check/create tables if permitted?
+3. **Sync preference:** Should opening a date automatically pull from Azure (preferring cloud if local doesn't exist or cloud `updated_at` is newer), plus a manual **"Upload local days / Sync"** option in the `⋮` menu?

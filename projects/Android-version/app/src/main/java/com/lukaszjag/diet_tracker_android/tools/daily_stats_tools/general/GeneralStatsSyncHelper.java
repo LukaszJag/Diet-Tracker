@@ -74,6 +74,24 @@ public class GeneralStatsSyncHelper {
         updateOgolneReadingItem(generalTable, totalPages);
     }
 
+    public static void syncHobbyIntoGeneralStats(
+            LearningExcelTable hobbyTable,
+            LearningExcelTable generalTable) {
+
+        if (hobbyTable == null || generalTable == null) return;
+
+        List<Integer> hobbyChunks = hobbyTable.getDisplayTimeChunks();
+        int totalHobbyMins = hobbyTable.getTotalMinutes();
+
+        LearningMetric czasHobby = generalTable.getCzasHobbyMetric();
+        czasHobby.clearLogged();
+        for (int v : hobbyChunks) {
+            if (v > 0) czasHobby.addEntry(v);
+        }
+
+        updateOgolneHobbyItem(generalTable, totalHobbyMins);
+    }
+
     public static void syncSummaryPagesToOgolne(LearningExcelTable generalTable) {
         if (generalTable == null) return;
         int totalPages = generalTable.getCzytanieStronMetric().getLoggedPages();
@@ -83,17 +101,7 @@ public class GeneralStatsSyncHelper {
     public static void syncSummaryHobbyToOgolne(LearningExcelTable generalTable) {
         if (generalTable == null) return;
         int hobbyMins = generalTable.getCzasHobbyMetric().getLoggedMinutes();
-        LearningSubcategory hobbySub = findOgolneSubcategory(generalTable, "2", "hobby");
-        if (hobbySub == null) return;
-
-        LearningMetric targetMetric = findOrCreateMetric(hobbySub, LearningMetric.MetricType.TIME, "20'");
-        targetMetric.clearLogged();
-        if (hobbyMins > 0) {
-            targetMetric.addEntry(hobbyMins);
-        }
-        int goal = targetMetric.parseGoalValue();
-        if (goal <= 0) goal = 20;
-        hobbySub.setChecked(hobbyMins >= goal);
+        updateOgolneHobbyItem(generalTable, hobbyMins);
     }
 
     private static void updateOgolneReadingItem(LearningExcelTable generalTable, int totalPages) {
@@ -113,6 +121,25 @@ public class GeneralStatsSyncHelper {
         int goal = targetMetric.parseGoalValue();
         if (goal <= 0) goal = 20;
         readingSub.setChecked(totalPages >= goal);
+    }
+
+    private static void updateOgolneHobbyItem(LearningExcelTable generalTable, int hobbyMins) {
+        LearningSubcategory hobbySub = findOgolneSubcategory(generalTable, "2", "hobby");
+        if (hobbySub == null) return;
+
+        LearningMetric targetMetric = findOrCreateMetric(hobbySub, LearningMetric.MetricType.TIME, "20'");
+        targetMetric.setType(LearningMetric.MetricType.TIME);
+        if (targetMetric.getTarget().isEmpty()) {
+            targetMetric.setTarget("20'");
+        }
+        targetMetric.clearLogged();
+        if (hobbyMins > 0) {
+            targetMetric.addEntry(hobbyMins);
+        }
+
+        int goal = targetMetric.parseGoalValue();
+        if (goal <= 0) goal = 20;
+        hobbySub.setChecked(hobbyMins >= goal);
     }
 
     private static LearningSubcategory findOgolneSubcategory(
