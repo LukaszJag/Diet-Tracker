@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -394,7 +395,11 @@ public class ThemeHelper {
 
         int dietBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SCREEN_BG);
         int cardBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_CARD_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int summaryBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SUMMARY_BG);
         int borderColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_MACRO_BOX_BORDER);
+        int dividerColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIVIDER);
         int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
         int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
         int accent = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_ACCENT);
@@ -405,6 +410,24 @@ public class ThemeHelper {
 
         View root = getActivityContentRoot(activity);
         if (root != null) root.setBackgroundColor(dietBg);
+
+        Toolbar toolbar = activity.findViewById(R.id.addMealToolbar);
+        if (toolbar != null) toolbar.setBackgroundColor(headerBg);
+
+        TextView dateTv = activity.findViewById(R.id.dateDataTextView);
+        if (dateTv != null) dateTv.setTextColor(headerText);
+
+        TextView dayNameTv = activity.findViewById(R.id.addMealDayNameTextView);
+        if (dayNameTv != null) dayNameTv.setTextColor(ColorUtils.setAlphaComponent(headerText, 210));
+
+        View daySummary = activity.findViewById(R.id.dayMacroSummaryLayout);
+        if (daySummary != null) daySummary.setBackgroundColor(summaryBg);
+
+        View dayDivider = activity.findViewById(R.id.dayMacroProjectedDivider);
+        if (dayDivider != null) dayDivider.setBackgroundColor(dividerColor);
+
+        View macroDivider = activity.findViewById(R.id.macroTableDivider);
+        if (macroDivider != null) macroDivider.setBackgroundColor(dividerColor);
 
         View macroBox = activity.findViewById(R.id.macroLinearLayout);
         if (macroBox != null) {
@@ -418,32 +441,55 @@ public class ThemeHelper {
 
         int[] primaryIds = {
                 R.id.productNameTextView, R.id.brandLabel, R.id.brandValueTextView,
-                R.id.dateDataTextView, R.id.textView
+                R.id.textView, R.id.mealLabelTextView, R.id.productLabelTextView,
+                R.id.weightLabelTextView, R.id.tvDayMacroSummaryTitle,
+                R.id.tvDayProjectedLabel, R.id.macroTableHeaderMacro,
+                R.id.macroTableHeaderMeal
         };
         for (int id : primaryIds) {
             TextView tv = activity.findViewById(id);
             if (tv != null) tv.setTextColor(primaryText);
         }
 
-        int[] kcalIds = {R.id.kcalLabel, R.id.kcalValueTextView};
+        int[] secondaryIds = {
+                R.id.tvDayMacroHint, R.id.packageWeightTextView, R.id.macroTableHeaderPer100
+        };
+        for (int id : secondaryIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(secondaryText);
+        }
+
+        int[] kcalIds = {
+                R.id.kcalLabel, R.id.kcalValueTextView, R.id.kcalMealValueTextView,
+                R.id.tvDayTotalKcal, R.id.tvProjectedKcal
+        };
         for (int id : kcalIds) {
             TextView tv = activity.findViewById(id);
             if (tv != null) tv.setTextColor(kcalColor);
         }
 
-        int[] protIds = {R.id.proteinLabel, R.id.proteinValueTextView};
+        int[] protIds = {
+                R.id.proteinLabel, R.id.proteinValueTextView, R.id.proteinMealValueTextView,
+                R.id.tvDayTotalProtein, R.id.tvProjectedProtein
+        };
         for (int id : protIds) {
             TextView tv = activity.findViewById(id);
             if (tv != null) tv.setTextColor(protColor);
         }
 
-        int[] fatIds = {R.id.fatLabel, R.id.fatValueTextView};
+        int[] fatIds = {
+                R.id.fatLabel, R.id.fatValueTextView, R.id.fatMealValueTextView,
+                R.id.tvDayTotalFat, R.id.tvProjectedFat
+        };
         for (int id : fatIds) {
             TextView tv = activity.findViewById(id);
             if (tv != null) tv.setTextColor(fatColor);
         }
 
-        int[] carbIds = {R.id.carbsLabel, R.id.carbsValueTextView};
+        int[] carbIds = {
+                R.id.carbsLabel, R.id.carbsValueTextView, R.id.carbsMealValueTextView,
+                R.id.tvDayTotalCarbs, R.id.tvProjectedCarbs
+        };
         for (int id : carbIds) {
             TextView tv = activity.findViewById(id);
             if (tv != null) tv.setTextColor(carbColor);
@@ -451,6 +497,18 @@ public class ThemeHelper {
 
         applyEditTextColors(activity.findViewById(R.id.productNameEditText), primaryText, secondaryText, accent);
         applyEditTextColors(activity.findViewById(R.id.weightEditText), primaryText, secondaryText, accent);
+
+        int[] spinnerIds = {R.id.mealNameSpinner, R.id.productSpinner};
+        for (int id : spinnerIds) {
+            View v = activity.findViewById(id);
+            if (v instanceof Spinner) {
+                Spinner sp = (Spinner) v;
+                sp.setBackgroundTintList(ColorStateList.valueOf(secondaryText));
+                if (sp.getSelectedView() instanceof TextView) {
+                    ((TextView) sp.getSelectedView()).setTextColor(primaryText);
+                }
+            }
+        }
     }
 
     public static void applyAddProductTheme(Activity activity) {

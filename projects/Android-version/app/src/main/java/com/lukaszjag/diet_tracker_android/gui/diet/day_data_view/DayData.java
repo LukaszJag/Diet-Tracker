@@ -42,6 +42,8 @@ import java.util.Locale;
 
 public class DayData extends AppCompatActivity {
 
+    public static final String EXTRA_DATE = "extra_date";
+
     private RecyclerView recyclerView;
     private MyAdapterProduct adapter;
     private Button dateDataButton;
@@ -69,7 +71,12 @@ public class DayData extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.day_data_layout);
 
-        dateOfData = MyDate.getCurrentDayInSQLFormat();
+        String extraDate = getIntent() != null ? getIntent().getStringExtra(EXTRA_DATE) : null;
+        if (extraDate != null && !extraDate.trim().isEmpty()) {
+            dateOfData = extraDate.trim();
+        } else {
+            dateOfData = MyDate.getCurrentDayInSQLFormat();
+        }
 
         setupAllElements();
         addListeners();
