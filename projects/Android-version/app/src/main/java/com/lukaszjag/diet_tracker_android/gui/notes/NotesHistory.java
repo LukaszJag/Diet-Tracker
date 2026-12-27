@@ -38,7 +38,9 @@ public class NotesHistory extends AppCompatActivity {
     private Spinner filterCategorySpinner;
     private Spinner filterSubcategorySpinner;
     private Spinner filterStatusSpinner;
+    private Spinner filterUrgencySpinner;
     private Spinner sortSpinner;
+    private int lastUrgencySignature = 0;
     private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy, filterCbWeekly, filterCbMonthly;
     private RecyclerView recyclerView;
     private MyAdapter adapter;
@@ -53,6 +55,7 @@ public class NotesHistory extends AppCompatActivity {
         filterCategorySpinner = findViewById(R.id.historyFilterCategorySpinner);
         filterSubcategorySpinner = findViewById(R.id.historyFilterSubcategorySpinner);
         filterStatusSpinner = findViewById(R.id.historyStatusFilterSpinner);
+        filterUrgencySpinner = findViewById(R.id.historyFilterUrgencySpinner);
         sortSpinner = findViewById(R.id.historySortSpinner);
         filterCbLearning = findViewById(R.id.historyFilterCbLearning);
         filterCbGeneral = findViewById(R.id.historyFilterCbGeneral);
@@ -63,7 +66,7 @@ public class NotesHistory extends AppCompatActivity {
 
         recyclerView = findViewById(R.id.recyclerViewHistory);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new MyAdapter(true);
+        adapter = new MyAdapter(this, true);
         recyclerView.setAdapter(adapter);
 
         adapter.setOnItemClickListener((position, note) -> showHistoryActionDialog(note));
@@ -72,6 +75,7 @@ public class NotesHistory extends AppCompatActivity {
         setupFilterSpinners();
         setupSortSpinner();
         setupFilterListeners();
+        lastUrgencySignature = AppSettings.getNoteUrgencySignature(this);
         ThemeHelper.applyNotesHistoryTheme(this);
         NotesUiHelper.applyNotesHistoryScreenSizes(this);
         fetchHistoryFromAzure();
@@ -80,6 +84,9 @@ public class NotesHistory extends AppCompatActivity {
             if (success) {
                 ThemeHelper.applyNotesHistoryTheme(NotesHistory.this);
                 NotesUiHelper.applyNotesHistoryScreenSizes(NotesHistory.this);
+                setupUrgencyFilterSpinner();
+                lastUrgencySignature = AppSettings.getNoteUrgencySignature(NotesHistory.this);
+                applyFilters();
                 if (adapter != null) adapter.refreshUiSizes(NotesHistory.this);
             }
         }));
@@ -90,6 +97,13 @@ public class NotesHistory extends AppCompatActivity {
         super.onResume();
         ThemeHelper.applyNotesHistoryTheme(this);
         NotesUiHelper.applyNotesHistoryScreenSizes(this);
+        int currentUrgSig = AppSettings.getNoteUrgencySignature(this);
+        if (currentUrgSig != lastUrgencySignature) {
+            lastUrgencySignature = currentUrgSig;
+            setupUrgencyFilterSpinner();
+            applyFilters();
+            fetchHistoryFromAzure();
+        }
         if (adapter != null) {
             adapter.refreshUiSizes(this);
         }
@@ -109,6 +123,31 @@ public class NotesHistory extends AppCompatActivity {
         List<String> statusList = Arrays.asList("All History", "Done Tasks", "Deleted Tasks");
         ArrayAdapter<String> statusAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, statusList);
         filterStatusSpinner.setAdapter(statusAdapter);
+
+        setupUrgencyFilterSpinner();
+    }
+
+    private void setupUrgencyFilterSpinner() {
+        if (filterUrgencySpinner == null) return;
+        String previousSelection = filterUrgencySpinner.getSelectedItem() != null
+                ? filterUrgencySpinner.getSelectedItem().toString()
+                : "All Urgencies";
+
+        List<String> urgencyFilters = new ArrayList<>();
+        urgencyFilters.add("All Urgencies");
+        urgencyFilters.addAll(AppSettings.getNoteUrgencyLabels(this));
+
+        ArrayAdapter<String> urgAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, urgencyFilters);
+        filterUrgencySpinner.setAdapter(urgAdapter);
+
+        int idx = 0;
+        for (int i = 0; i < urgencyFilters.size(); i++) {
+            if (urgencyFilters.get(i).equalsIgnoreCase(previousSelection)) {
+                idx = i;
+                break;
+            }
+        }
+        filterUrgencySpinner.setSelection(idx);
     }
 
     private void setupSortSpinner() {
@@ -204,7 +243,7 @@ public class NotesHistory extends AppCompatActivity {
                                 row.getValue("description"),
                                 cat,
                                 subcat,
-                                row.getValue("is_urgently"),
+                                Note.normalizeRawUrgency(row.getValue("is_urgently"), NotesHistory.this),
                                 "true".equalsIgnoreCase(row.getValue("is_learning")) || "1".equals(row.getValue("is_learning")),
                                 "true".equalsIgnoreCase(row.getValue("is_general_to_do")) || "1".equals(row.getValue("is_general_to_do")),
                                 "true".equalsIgnoreCase(row.getValue("is_today_task")) || "1".equals(row.getValue("is_today_task")),
@@ -247,7 +286,8 @@ public class NotesHistory extends AppCompatActivity {
                 .setTitle(note.getNoteTitle())
                 .setMessage(statusInfo + "\n\nSubtitle: " + note.getNoteSubtitle() +
                         "\nDescription: " + note.getNoteDescription() +
-                        "\nCategory: " + note.getNoteCategory() + " / " + note.getNoteSubcategory())
+                        "\nCategory: " + note.getNoteCategory() + " / " + note.getNoteSubcategory() +
+                        "\nUrgency: " + Note.normalizeRawUrgency(note.getNoteUrgently(), this))
                 .setPositiveButton("Restore to Active", (d, which) -> {
                     String restoreQuery = QueryMaker.restoreNoteQuery(note.getId());
                     GetFromSQLDatabase.runAzureQueryAIChat(restoreQuery, new AzureDataCallback() {
@@ -359,6 +399,18 @@ public class NotesHistory extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        if (filterUrgencySpinner != null) {
+            filterUrgencySpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    applyFilters();
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) {}
+            });
+        }
+
         android.widget.CompoundButton.OnCheckedChangeListener cbListener = (buttonView, isChecked) -> applyFilters();
         filterCbLearning.setOnCheckedChangeListener(cbListener);
         filterCbGeneral.setOnCheckedChangeListener(cbListener);
@@ -388,11 +440,16 @@ public class NotesHistory extends AppCompatActivity {
             }
         }
 
+        String selectedUrgency = (filterUrgencySpinner != null && filterUrgencySpinner.getSelectedItem() != null)
+                ? filterUrgencySpinner.getSelectedItem().toString()
+                : "All Urgencies";
+
         adapter.filter(
                 title,
                 subtitle,
                 selectedCat,
                 selectedSubcat,
+                selectedUrgency,
                 filterCbLearning.isChecked(),
                 filterCbGeneral.isChecked(),
                 filterCbToday.isChecked(),

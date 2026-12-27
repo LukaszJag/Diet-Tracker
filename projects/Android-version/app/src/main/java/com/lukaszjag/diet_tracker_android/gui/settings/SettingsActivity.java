@@ -20,6 +20,7 @@ public class SettingsActivity extends AppCompatActivity {
 
         Button btnAllColorsSettings = findViewById(R.id.btnAllColorsSettings);
         Button btnNotesSettings = findViewById(R.id.btnNotesSettings);
+        Button btnNotesUrgencySettings = findViewById(R.id.btnNotesUrgencySettings);
         Button btnNotesUiSettings = findViewById(R.id.btnNotesUiSettings);
         Button btnOpenAppSettings = findViewById(R.id.btnOpenAppSettings);
         Button btnOpenWidgetSettings = findViewById(R.id.btnOpenWidgetSettings);
@@ -29,6 +30,11 @@ public class SettingsActivity extends AppCompatActivity {
 
         btnNotesSettings.setOnClickListener(v ->
                 startActivity(new Intent(SettingsActivity.this, NotesSettingsActivity.class)));
+
+        if (btnNotesUrgencySettings != null) {
+            btnNotesUrgencySettings.setOnClickListener(v ->
+                    startActivity(new Intent(SettingsActivity.this, NotesUrgencySettingsActivity.class)));
+        }
 
         btnNotesUiSettings.setOnClickListener(v ->
                 startActivity(new Intent(SettingsActivity.this, NotesUiSettingsActivity.class)));

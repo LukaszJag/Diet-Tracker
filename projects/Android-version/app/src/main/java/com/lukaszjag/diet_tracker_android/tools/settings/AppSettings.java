@@ -8,9 +8,11 @@ import android.util.Log;
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.AzureDataCallback;
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatabase;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.QueryMaker;
+import com.lukaszjag.diet_tracker_android.tools.notes_tool.NoteUrgencyOption;
 import com.lukaszjag.diet_tracker_android.tools.sql_tools.RowInTable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +29,8 @@ public class AppSettings {
     public static final String KEY_WIDGET_BG_COLOR = "widget_bg_color";
     public static final String KEY_NOTE_CATEGORY_COLOR_PREFIX = "note_category_color_";
     public static final String KEY_NOTES_UI_PREFIX = "notes_ui_";
+    public static final String KEY_NOTE_URGENCY_ITEM_PREFIX = "note_urgency_item_";
+    private static final String KEY_NOTE_URGENCY_DIRTY = "note_urgency_dirty";
 
     // Defaults
     public static final int DEFAULT_BUTTON_COLOR = Color.parseColor("#4253A6");
@@ -346,6 +350,151 @@ public class AppSettings {
         });
     }
 
+    // --- NOTE URGENCY VALUES ---
+
+    public static List<NoteUrgencyOption> getNoteUrgencyOptions(Context context) {
+        if (context == null) {
+            return NoteUrgencyOption.getDefaultOptions();
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        Map<String, ?> all = prefs.getAll();
+        List<NoteUrgencyOption> loaded = new ArrayList<>();
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            String key = entry.getKey();
+            if (key != null && key.startsWith(KEY_NOTE_URGENCY_ITEM_PREFIX) && entry.getValue() instanceof String) {
+                NoteUrgencyOption opt = NoteUrgencyOption.fromSettingValue((String) entry.getValue());
+                if (opt != null) {
+                    loaded.add(opt);
+                }
+            }
+        }
+        if (loaded.isEmpty()) {
+            return NoteUrgencyOption.getDefaultOptions();
+        }
+        Collections.sort(loaded, (a, b) -> Integer.compare(b.getPriorityWeight(), a.getPriorityWeight()));
+        return loaded;
+    }
+
+    public static List<String> getNoteUrgencyLabels(Context context) {
+        List<NoteUrgencyOption> options = getNoteUrgencyOptions(context);
+        List<String> labels = new ArrayList<>(options.size());
+        for (NoteUrgencyOption opt : options) {
+            labels.add(opt.getLabel());
+        }
+        return labels;
+    }
+
+    public static String getDefaultUrgencyLabel(Context context) {
+        List<NoteUrgencyOption> options = getNoteUrgencyOptions(context);
+        for (NoteUrgencyOption opt : options) {
+            if (opt.isDefault()) {
+                return opt.getLabel();
+            }
+        }
+        for (NoteUrgencyOption opt : options) {
+            if ("no urgent scale".equalsIgnoreCase(opt.getLabel())) {
+                return opt.getLabel();
+            }
+        }
+        return options.isEmpty() ? "no urgent scale" : options.get(options.size() - 1).getLabel();
+    }
+
+    public static NoteUrgencyOption findUrgencyOptionByLabel(Context context, String label) {
+        if (context == null || label == null) return null;
+        String trimmed = label.trim();
+        if (trimmed.isEmpty()) return null;
+        for (NoteUrgencyOption opt : getNoteUrgencyOptions(context)) {
+            if (opt.getLabel().equalsIgnoreCase(trimmed)) {
+                return opt;
+            }
+        }
+        return null;
+    }
+
+    public static int getNoteUrgencySignature(Context context) {
+        int hash = 17;
+        for (NoteUrgencyOption opt : getNoteUrgencyOptions(context)) {
+            hash = 31 * hash + opt.toSettingValue().hashCode();
+        }
+        return hash;
+    }
+
+    public static Map<String, String> saveNoteUrgencyOptionsLocal(Context context, List<NoteUrgencyOption> options) {
+        Map<String, String> sqlMap = new LinkedHashMap<>();
+        if (context == null) return sqlMap;
+
+        List<NoteUrgencyOption> clean = new ArrayList<>();
+        if (options != null) {
+            for (NoteUrgencyOption opt : options) {
+                if (opt != null && opt.getLabel() != null && !opt.getLabel().trim().isEmpty()) {
+                    clean.add(opt.copy());
+                }
+            }
+        }
+        if (clean.isEmpty()) {
+            clean.addAll(NoteUrgencyOption.getDefaultOptions());
+        }
+        Collections.sort(clean, (a, b) -> Integer.compare(b.getPriorityWeight(), a.getPriorityWeight()));
+
+        boolean hasDefault = false;
+        for (NoteUrgencyOption opt : clean) {
+            if (opt.isDefault()) {
+                if (!hasDefault) {
+                    hasDefault = true;
+                } else {
+                    opt.setDefault(false);
+                }
+            }
+        }
+        if (!hasDefault) {
+            clean.get(clean.size() - 1).setDefault(true);
+        }
+
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        for (String existingKey : new ArrayList<>(prefs.getAll().keySet())) {
+            if (existingKey.startsWith(KEY_NOTE_URGENCY_ITEM_PREFIX)) {
+                editor.remove(existingKey);
+            }
+        }
+        for (int i = 0; i < clean.size(); i++) {
+            String key = KEY_NOTE_URGENCY_ITEM_PREFIX + i;
+            String val = clean.get(i).toSettingValue();
+            editor.putString(key, val);
+            sqlMap.put(key, val);
+        }
+        editor.apply();
+        return sqlMap;
+    }
+
+    public static void saveNoteUrgencyOptionsWithSync(Context context, List<NoteUrgencyOption> options,
+                                                    Map<String, String> renamedLabels, SyncCallback callback) {
+        final Context appContext = context.getApplicationContext();
+        Map<String, String> sqlMap = saveNoteUrgencyOptionsLocal(appContext, options);
+        appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_NOTE_URGENCY_DIRTY, true).apply();
+
+        String query = QueryMaker.saveNoteUrgencySettingsQuery(sqlMap, renamedLabels);
+        GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                        .edit().putBoolean(KEY_NOTE_URGENCY_DIRTY, false).apply();
+                if (callback != null) callback.onComplete(true);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                Log.e(TAG, "Failed to sync note urgency settings: " + errorMessage);
+                if (callback != null) callback.onComplete(false);
+            }
+        });
+    }
+
+    public static void resetNoteUrgencyOptionsWithSync(Context context, SyncCallback callback) {
+        saveNoteUrgencyOptionsWithSync(context, NoteUrgencyOption.getDefaultOptions(), null, callback);
+    }
+
     // --- AZURE SQL SYNC ---
 
     public static String colorToHex(int color) {
@@ -471,6 +620,7 @@ public class AppSettings {
 
                 boolean hasWidgetBgInCloud = false;
                 int cloudWidgetBg = Color.WHITE;
+                Map<String, String> cloudUrgencyEntries = new LinkedHashMap<>();
 
                 if (resultTable != null) {
                     for (RowInTable row : resultTable) {
@@ -482,6 +632,10 @@ public class AppSettings {
                         try {
                             if (KEY_CALENDAR_SCALE.equals(key)) {
                                 editor.putFloat(KEY_CALENDAR_SCALE, Float.parseFloat(value));
+                            } else if (key.startsWith(KEY_NOTE_URGENCY_ITEM_PREFIX)) {
+                                if (NoteUrgencyOption.fromSettingValue(value) != null) {
+                                    cloudUrgencyEntries.put(key, value);
+                                }
                             } else if (key.startsWith(KEY_NOTE_CATEGORY_COLOR_PREFIX)) {
                                 editor.putInt(key, Color.parseColor(value));
                             } else if (key.startsWith(KEY_NOTES_UI_PREFIX)) {
@@ -505,7 +659,23 @@ public class AppSettings {
                     }
                 }
 
+                boolean urgencyDirty = prefs.getBoolean(KEY_NOTE_URGENCY_DIRTY, false);
+                if (!urgencyDirty && !cloudUrgencyEntries.isEmpty()) {
+                    for (String existingKey : new ArrayList<>(prefs.getAll().keySet())) {
+                        if (existingKey.startsWith(KEY_NOTE_URGENCY_ITEM_PREFIX)) {
+                            editor.remove(existingKey);
+                        }
+                    }
+                    for (Map.Entry<String, String> uEntry : cloudUrgencyEntries.entrySet()) {
+                        editor.putString(uEntry.getKey(), uEntry.getValue());
+                    }
+                }
+
                 editor.apply();
+
+                if (urgencyDirty) {
+                    saveNoteUrgencyOptionsWithSync(appContext, getNoteUrgencyOptions(appContext), null, null);
+                }
 
                 SharedPreferences.Editor widgetEditor = appContext.getSharedPreferences(WIDGET_PREFS_NAME, Context.MODE_PRIVATE).edit();
                 if (hasWidgetBgInCloud) {

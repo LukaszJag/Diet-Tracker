@@ -252,13 +252,14 @@ public class NotesUiHelper {
         setViewTopMargin(activity.findViewById(R.id.filterRowCheckboxes), rowGapPx);
         setViewTopMargin(activity.findViewById(R.id.filterRowDate), rowGapPx);
         setViewTopMargin(activity.findViewById(R.id.filterRowHide), rowGapPx);
+        setViewTopMargin(activity.findViewById(R.id.filterRowUrgency), rowGapPx);
         setViewTopMargin(activity.findViewById(R.id.filterRowSort), rowGapPx);
 
         // Labels
         float labelTextSp = AppSettings.getNotesUiSizeByKey(activity, NotesUiSizeConfig.KEY_FILTER_LABEL_TEXT);
         int[] labelIds = {
                 R.id.tvFilterByLabel, R.id.tvNotesCount,
-                R.id.tvDateFilterLabel, R.id.tvHideSectionLabel, R.id.tvSortByLabel
+                R.id.tvDateFilterLabel, R.id.tvHideSectionLabel, R.id.tvUrgencyFilterLabel, R.id.tvSortByLabel
         };
         for (int id : labelIds) {
             TextView tv = activity.findViewById(id);
@@ -283,6 +284,7 @@ public class NotesUiHelper {
         // Spinners
         refreshSpinnerSizes(activity, activity.findViewById(R.id.filterCategorySpinner));
         refreshSpinnerSizes(activity, activity.findViewById(R.id.filterUrgentlySpinner));
+        refreshSpinnerSizes(activity, activity.findViewById(R.id.filterUrgencyValueSpinner));
         refreshSpinnerSizes(activity, activity.findViewById(R.id.sortSpinner));
 
         // Filter CheckBoxes
@@ -372,13 +374,14 @@ public class NotesUiHelper {
         setViewTopMargin(activity.findViewById(R.id.historyFilterRowCheckboxes), rowGapPx);
         setViewTopMargin(activity.findViewById(R.id.historyFilterRowStatus), rowGapPx);
         setViewTopMargin(activity.findViewById(R.id.historyFilterRowHide), rowGapPx);
+        setViewTopMargin(activity.findViewById(R.id.historyFilterRowUrgency), rowGapPx);
         setViewTopMargin(activity.findViewById(R.id.historyFilterRowSort), rowGapPx);
 
         // Labels
         float labelTextSp = AppSettings.getNotesUiSizeByKey(activity, NotesUiSizeConfig.KEY_FILTER_LABEL_TEXT);
         int[] labelIds = {
                 R.id.tvHistoryFilterByLabel, R.id.tvHistoryStatusLabel,
-                R.id.tvHistoryHideSectionLabel, R.id.tvHistorySortByLabel
+                R.id.tvHistoryHideSectionLabel, R.id.tvHistoryUrgencyLabel, R.id.tvHistorySortByLabel
         };
         for (int id : labelIds) {
             TextView tv = activity.findViewById(id);
@@ -404,6 +407,7 @@ public class NotesUiHelper {
         refreshSpinnerSizes(activity, activity.findViewById(R.id.historyFilterCategorySpinner));
         refreshSpinnerSizes(activity, activity.findViewById(R.id.historyFilterSubcategorySpinner));
         refreshSpinnerSizes(activity, activity.findViewById(R.id.historyStatusFilterSpinner));
+        refreshSpinnerSizes(activity, activity.findViewById(R.id.historyFilterUrgencySpinner));
         refreshSpinnerSizes(activity, activity.findViewById(R.id.historySortSpinner));
 
         // Filter CheckBoxes
@@ -485,6 +489,7 @@ public class NotesUiHelper {
         // Dialog category rows
         refreshSpinnerSizes(context, dialogView.findViewById(R.id.dialogSpinnerCategory));
         refreshSpinnerSizes(context, dialogView.findViewById(R.id.dialogSpinnerSubcategory));
+        refreshSpinnerSizes(context, dialogView.findViewById(R.id.dialogSpinnerUrgency));
 
         // Dialog CheckBoxes
         int cbMinWidthPx = context.getResources().getDimensionPixelSize(R.dimen.notes_checkbox_min_width);

@@ -323,6 +323,33 @@
                 android:textSize="@dimen/notes_hide_checkbox_text_size" />
         </LinearLayout>
 
+        <!-- Urgency Filter Section -->
+        <LinearLayout
+            android:id="@+id/historyFilterRowUrgency"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/notes_filter_row_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvHistoryUrgencyLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:text="Urgency:"
+                android:textColor="#555555"
+                android:textSize="@dimen/notes_filter_label_text_size"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/historyFilterUrgencySpinner"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/notes_filter_spinner_height"
+                android:layout_marginStart="@dimen/notes_filter_spinner_margin_start"
+                android:minHeight="@dimen/notes_filter_spinner_height" />
+        </LinearLayout>
+
         <!-- Sorting Section -->
         <LinearLayout
             android:id="@+id/historyFilterRowSort"

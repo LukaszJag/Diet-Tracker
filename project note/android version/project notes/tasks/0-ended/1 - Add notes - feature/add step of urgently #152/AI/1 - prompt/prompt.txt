@@ -1,0 +1,18 @@
+I want to be able to add urgently value for every note and I want to be able to customize this values on app site in settings
+
+Code this function but apply this to my database in azure sql database
+
+explain every code change and give full content of file where change appere
+
+give me script in powershell that will be run in path:
+
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current
+
+and root of project is here
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\app\src
+
+and this script will handle change in code and add all code changes to project by this one script
+
+
+
+

@@ -32,6 +32,14 @@
         android:layout_marginBottom="12dp" />
 
     <Button
+        android:id="@+id/btnNotesUrgencySettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Notes Urgency Values"
+        android:textSize="15sp"
+        android:layout_marginBottom="12dp" />
+
+    <Button
         android:id="@+id/btnNotesUiSettings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

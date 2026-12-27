@@ -62,17 +62,125 @@ public class QueryMaker {
         return "SET NOCOUNT ON; DELETE FROM [diet_tracker_schema].[notes] WHERE [id] = " + id + "; SELECT 1 AS success;";
     }
 
-    public static String insertNoteQuery(String title, String subtitle, String description,
-                                         String category, String subcategory,
-                                         boolean isUrgently, boolean isLearning, boolean isGeneral,
-                                         boolean isToday, boolean isToBuy, String created, String deadline) {
-        return insertNoteQuery(title, subtitle, description, category, subcategory,
-                isUrgently, isLearning, isGeneral, isToday, isToBuy, false, false, created, deadline);
+    // Ensures [diet_tracker_schema].[notes].[is_urgently] is NVARCHAR(100) so custom urgency strings can be stored
+    public static String ensureNotesUrgencySchemaQuery() {
+        return "SET NOCOUNT ON; " +
+                "IF EXISTS (" +
+                "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS " +
+                "WHERE TABLE_SCHEMA = 'diet_tracker_schema' AND TABLE_NAME = 'notes' AND COLUMN_NAME = 'is_urgently' " +
+                "AND DATA_TYPE NOT IN ('nvarchar', 'varchar')" +
+                ") BEGIN " +
+                "DECLARE @dropSql NVARCHAR(MAX) = N''; " +
+                "SELECT @dropSql = @dropSql + N'ALTER TABLE [diet_tracker_schema].[notes] DROP CONSTRAINT [' + dc.name + N']; ' " +
+                "FROM sys.default_constraints dc " +
+                "INNER JOIN sys.columns c ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id " +
+                "INNER JOIN sys.tables t ON t.object_id = c.object_id " +
+                "INNER JOIN sys.schemas s ON s.schema_id = t.schema_id " +
+                "WHERE s.name = 'diet_tracker_schema' AND t.name = 'notes' AND c.name = 'is_urgently'; " +
+                "SELECT @dropSql = @dropSql + N'ALTER TABLE [diet_tracker_schema].[notes] DROP CONSTRAINT [' + cc.name + N']; ' " +
+                "FROM sys.check_constraints cc " +
+                "INNER JOIN sys.columns c ON cc.parent_object_id = c.object_id AND cc.parent_column_id = c.column_id " +
+                "INNER JOIN sys.tables t ON t.object_id = c.object_id " +
+                "INNER JOIN sys.schemas s ON s.schema_id = t.schema_id " +
+                "WHERE s.name = 'diet_tracker_schema' AND t.name = 'notes' AND c.name = 'is_urgently'; " +
+                "IF LEN(@dropSql) > 0 EXEC sp_executesql @dropSql; " +
+                "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[notes] ALTER COLUMN [is_urgently] NVARCHAR(100) NULL;'; " +
+                "EXEC sp_executesql N'UPDATE [diet_tracker_schema].[notes] SET [is_urgently] = CASE " +
+                "WHEN [is_urgently] IN (N''1'', N''true'', N''True'', N''TRUE'') THEN N''ASAP'' " +
+                "WHEN [is_urgently] IN (N''0'', N''false'', N''False'', N''FALSE'') OR [is_urgently] IS NULL OR LTRIM(RTRIM([is_urgently])) = N'''' THEN N''no urgent scale'' " +
+                "ELSE [is_urgently] END;'; " +
+                "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[notes] ADD CONSTRAINT [DF_notes_is_urgently] DEFAULT N''no urgent scale'' FOR [is_urgently];'; " +
+                "END " +
+                "ELSE IF EXISTS (" +
+                "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS " +
+                "WHERE TABLE_SCHEMA = 'diet_tracker_schema' AND TABLE_NAME = 'notes' AND COLUMN_NAME = 'is_urgently' " +
+                "AND DATA_TYPE IN ('nvarchar', 'varchar') " +
+                "AND (CHARACTER_MAXIMUM_LENGTH IS NOT NULL AND CHARACTER_MAXIMUM_LENGTH < 100 AND CHARACTER_MAXIMUM_LENGTH <> -1)" +
+                ") BEGIN " +
+                "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[notes] ALTER COLUMN [is_urgently] NVARCHAR(100) NULL;'; " +
+                "END; " +
+                "SELECT 1 AS success;";
+    }
+
+    public static String renameNoteUrgencyInNotesQuery(String oldLabel, String newLabel) {
+        if (oldLabel == null || newLabel == null) return "SELECT 1 AS success;";
+        String safeOld = oldLabel.trim().replace("'", "''");
+        String safeNew = newLabel.trim().replace("'", "''");
+        return "SET NOCOUNT ON; " +
+                "IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'diet_tracker_schema' AND TABLE_NAME = 'notes' AND COLUMN_NAME = 'is_urgently' AND DATA_TYPE IN ('nvarchar', 'varchar')) " +
+                "BEGIN " +
+                "EXEC sp_executesql N'UPDATE [diet_tracker_schema].[notes] SET [is_urgently] = @newVal WHERE [is_urgently] = @oldVal;', " +
+                "N'@newVal NVARCHAR(100), @oldVal NVARCHAR(100)', @newVal = N'" + safeNew + "', @oldVal = N'" + safeOld + "'; " +
+                "END; SELECT 1 AS success;";
+    }
+
+    public static String saveNoteUrgencySettingsQuery(Map<String, String> itemsMap, Map<String, String> renamedLabels) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("SET NOCOUNT ON; BEGIN TRANSACTION; ");
+        sb.append("DELETE FROM [diet_tracker_schema].[app_settings] WHERE CHARINDEX(N'note_urgency_item_', [setting_key]) = 1; ");
+
+        if (itemsMap != null && !itemsMap.isEmpty()) {
+            sb.append("INSERT INTO [diet_tracker_schema].[app_settings] ([setting_key], [setting_value]) VALUES ");
+            boolean first = true;
+            for (Map.Entry<String, String> entry : itemsMap.entrySet()) {
+                String safeKey = entry.getKey() != null ? entry.getKey().replace("'", "''") : "";
+                String safeVal = entry.getValue() != null ? entry.getValue().replace("'", "''") : "";
+                if (!first) sb.append(", ");
+                sb.append("(N'").append(safeKey).append("', N'").append(safeVal).append("')");
+                first = false;
+            }
+            sb.append("; ");
+        }
+
+        if (renamedLabels != null && !renamedLabels.isEmpty()) {
+            sb.append("IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'diet_tracker_schema' AND TABLE_NAME = 'notes' AND COLUMN_NAME = 'is_urgently' AND DATA_TYPE IN ('nvarchar', 'varchar')) BEGIN ");
+            for (Map.Entry<String, String> ren : renamedLabels.entrySet()) {
+                String oldLbl = ren.getKey();
+                String newLbl = ren.getValue();
+                if (oldLbl == null || newLbl == null || oldLbl.equals(newLbl)) continue;
+                String safeOld = oldLbl.trim().replace("'", "''");
+                String safeNew = newLbl.trim().replace("'", "''");
+                sb.append("EXEC sp_executesql N'UPDATE [diet_tracker_schema].[notes] SET [is_urgently] = @newVal WHERE [is_urgently] = @oldVal;', ")
+                  .append("N'@newVal NVARCHAR(100), @oldVal NVARCHAR(100)', @newVal = N'").append(safeNew).append("', @oldVal = N'").append(safeOld).append("'; ");
+            }
+            sb.append("END; ");
+        }
+
+        sb.append("COMMIT TRANSACTION; SELECT 1 AS success;");
+        return sb.toString();
     }
 
     public static String insertNoteQuery(String title, String subtitle, String description,
                                          String category, String subcategory,
                                          boolean isUrgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy, String created, String deadline) {
+        return insertNoteQuery(title, subtitle, description, category, subcategory,
+                isUrgently ? "ASAP" : "no urgent scale",
+                isLearning, isGeneral, isToday, isToBuy, false, false, created, deadline);
+    }
+
+    public static String insertNoteQuery(String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         boolean isUrgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy,
+                                         boolean isWeekly, boolean isMonthly,
+                                         String created, String deadline) {
+        return insertNoteQuery(title, subtitle, description, category, subcategory,
+                isUrgently ? "ASAP" : "no urgent scale",
+                isLearning, isGeneral, isToday, isToBuy, isWeekly, isMonthly, created, deadline);
+    }
+
+    public static String insertNoteQuery(String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         String urgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy, String created, String deadline) {
+        return insertNoteQuery(title, subtitle, description, category, subcategory,
+                urgently, isLearning, isGeneral, isToday, isToBuy, false, false, created, deadline);
+    }
+
+    public static String insertNoteQuery(String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         String urgently, boolean isLearning, boolean isGeneral,
                                          boolean isToday, boolean isToBuy,
                                          boolean isWeekly, boolean isMonthly,
                                          String created, String deadline) {
@@ -84,8 +192,12 @@ public class QueryMaker {
                 ? "NULL" : "N'" + category.replace("'", "''") + "'";
         String sqlSubcat = (subcategory == null || subcategory.trim().isEmpty())
                 ? "NULL" : "N'" + subcategory.replace("'", "''") + "'";
+        String safeUrgently = (urgently == null || urgently.trim().isEmpty())
+                ? "no urgent scale" : urgently.trim().replace("'", "''");
+        String sqlUrgently = "N'" + safeUrgently + "'";
 
-        return "INSERT INTO [diet_tracker_schema].[notes] " +
+        return "SET NOCOUNT ON; " +
+                "INSERT INTO [diet_tracker_schema].[notes] " +
                 "([title], [subtitle], [description], [category], [subcategory], [is_urgently], [is_learning], " +
                 "[is_general_to_do], [is_today_task], [is_to_buy_task], [is_weekly_task], [is_monthly_task], " +
                 "[is_done], [is_deleted], [date_created], [date_deadline]) " +
@@ -95,7 +207,7 @@ public class QueryMaker {
                 "N'" + safeDesc + "', " +
                 sqlCat + ", " +
                 sqlSubcat + ", " +
-                (isUrgently ? 1 : 0) + ", " +
+                sqlUrgently + ", " +
                 (isLearning ? 1 : 0) + ", " +
                 (isGeneral ? 1 : 0) + ", " +
                 (isToday ? 1 : 0) + ", " +
@@ -105,7 +217,7 @@ public class QueryMaker {
                 "0, 0, " +
                 "'" + created + "', " +
                 (deadline == null || deadline.isEmpty() ? "NULL" : "'" + deadline + "'") +
-                ");";
+                "); SELECT 1 AS success;";
     }
 
     public static String insertMealToCalendarTable(
@@ -178,12 +290,32 @@ public class QueryMaker {
                                          boolean isUrgently, boolean isLearning, boolean isGeneral,
                                          boolean isToday, boolean isToBuy, String deadline) {
         return updateNoteQuery(id, title, subtitle, description, category, subcategory,
-                isUrgently, isLearning, isGeneral, isToday, isToBuy, false, false, deadline);
+                isUrgently ? "ASAP" : "no urgent scale",
+                isLearning, isGeneral, isToday, isToBuy, false, false, deadline);
     }
 
     public static String updateNoteQuery(long id, String title, String subtitle, String description,
                                          String category, String subcategory,
                                          boolean isUrgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy,
+                                         boolean isWeekly, boolean isMonthly,
+                                         String deadline) {
+        return updateNoteQuery(id, title, subtitle, description, category, subcategory,
+                isUrgently ? "ASAP" : "no urgent scale",
+                isLearning, isGeneral, isToday, isToBuy, isWeekly, isMonthly, deadline);
+    }
+
+    public static String updateNoteQuery(long id, String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         String urgently, boolean isLearning, boolean isGeneral,
+                                         boolean isToday, boolean isToBuy, String deadline) {
+        return updateNoteQuery(id, title, subtitle, description, category, subcategory,
+                urgently, isLearning, isGeneral, isToday, isToBuy, false, false, deadline);
+    }
+
+    public static String updateNoteQuery(long id, String title, String subtitle, String description,
+                                         String category, String subcategory,
+                                         String urgently, boolean isLearning, boolean isGeneral,
                                          boolean isToday, boolean isToBuy,
                                          boolean isWeekly, boolean isMonthly,
                                          String deadline) {
@@ -195,6 +327,9 @@ public class QueryMaker {
                 ? "NULL" : "N'" + category.replace("'", "''") + "'";
         String sqlSubcat = (subcategory == null || subcategory.trim().isEmpty())
                 ? "NULL" : "N'" + subcategory.replace("'", "''") + "'";
+        String safeUrgently = (urgently == null || urgently.trim().isEmpty())
+                ? "no urgent scale" : urgently.trim().replace("'", "''");
+        String sqlUrgently = "N'" + safeUrgently + "'";
 
         return "SET NOCOUNT ON; " +
                 "UPDATE [diet_tracker_schema].[notes] SET " +
@@ -203,7 +338,7 @@ public class QueryMaker {
                 "[description] = N'" + safeDesc + "', " +
                 "[category] = " + sqlCat + ", " +
                 "[subcategory] = " + sqlSubcat + ", " +
-                "[is_urgently] = " + (isUrgently ? 1 : 0) + ", " +
+                "[is_urgently] = " + sqlUrgently + ", " +
                 "[is_learning] = " + (isLearning ? 1 : 0) + ", " +
                 "[is_general_to_do] = " + (isGeneral ? 1 : 0) + ", " +
                 "[is_today_task] = " + (isToday ? 1 : 0) + ", " +

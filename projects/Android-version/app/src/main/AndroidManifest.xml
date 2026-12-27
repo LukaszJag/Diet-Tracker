@@ -49,6 +49,11 @@
             android:label="Notes Settings" />
 
         <activity
+            android:name=".gui.settings.NotesUrgencySettingsActivity"
+            android:exported="false"
+            android:label="Notes Urgency Values" />
+
+        <activity
             android:name=".gui.settings.NotesUiSettingsActivity"
             android:exported="false"
             android:label="Notes UI &amp; CheckBox Sizes" />

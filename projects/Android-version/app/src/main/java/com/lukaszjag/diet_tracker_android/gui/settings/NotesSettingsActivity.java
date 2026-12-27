@@ -50,6 +50,12 @@ public class NotesSettingsActivity extends AppCompatActivity {
                     startActivity(new Intent(NotesSettingsActivity.this, NotesUiSettingsActivity.class)));
         }
 
+        Button btnOpenNotesUrgencySettings = findViewById(R.id.btnOpenNotesUrgencySettings);
+        if (btnOpenNotesUrgencySettings != null) {
+            btnOpenNotesUrgencySettings.setOnClickListener(v ->
+                    startActivity(new Intent(NotesSettingsActivity.this, NotesUrgencySettingsActivity.class)));
+        }
+
         rvCategoryColors = findViewById(R.id.rvCategoryColors);
         rvCategoryColors.setLayoutManager(new LinearLayoutManager(this));
         adapter = new CategoryColorAdapter(mainCategories);

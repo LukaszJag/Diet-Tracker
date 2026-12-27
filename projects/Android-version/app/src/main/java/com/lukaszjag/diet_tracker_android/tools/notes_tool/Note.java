@@ -1,7 +1,10 @@
 
 package com.lukaszjag.diet_tracker_android.tools.notes_tool;
 
+import android.content.Context;
+
 import com.lukaszjag.diet_tracker_android.tools.notes_tool.categories.learning_categories.LearningCategories;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -11,6 +14,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -126,6 +130,61 @@ public class Note {
         this.dateDeadline = dateDeadline;
         this.dateCompleted = dateCompleted;
         this.dateDeleted = dateDeleted;
+    }
+
+    public static String normalizeRawUrgency(String rawUrgency) {
+        return normalizeRawUrgency(rawUrgency, null);
+    }
+
+    public static String normalizeRawUrgency(String rawUrgency, Context context) {
+        if (rawUrgency == null) {
+            return resolveZeroUrgencyLabel(context);
+        }
+        String trimmed = rawUrgency.trim();
+        if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed) || "-".equals(trimmed)) {
+            return resolveZeroUrgencyLabel(context);
+        }
+        if (context != null) {
+            NoteUrgencyOption exactMatch = AppSettings.findUrgencyOptionByLabel(context, trimmed);
+            if (exactMatch != null) {
+                return exactMatch.getLabel();
+            }
+        }
+        if ("0".equals(trimmed) || "false".equalsIgnoreCase(trimmed)) {
+            return resolveZeroUrgencyLabel(context);
+        }
+        if ("1".equals(trimmed) || "true".equalsIgnoreCase(trimmed)) {
+            if (context != null) {
+                NoteUrgencyOption asap = AppSettings.findUrgencyOptionByLabel(context, "ASAP");
+                if (asap != null) {
+                    return asap.getLabel();
+                }
+                List<NoteUrgencyOption> opts = AppSettings.getNoteUrgencyOptions(context);
+                if (!opts.isEmpty()) {
+                    return opts.get(0).getLabel();
+                }
+            }
+            return "ASAP";
+        }
+        return trimmed;
+    }
+
+    private static String resolveZeroUrgencyLabel(Context context) {
+        if (context != null) {
+            NoteUrgencyOption noUrgent = AppSettings.findUrgencyOptionByLabel(context, "no urgent scale");
+            if (noUrgent != null) {
+                return noUrgent.getLabel();
+            }
+            return AppSettings.getDefaultUrgencyLabel(context);
+        }
+        return "no urgent scale";
+    }
+
+    public ArrayList<String> getUrgentScaleEnglish(Context context) {
+        if (context != null) {
+            return new ArrayList<>(AppSettings.getNoteUrgencyLabels(context));
+        }
+        return urgentScaleEnglish;
     }
 
     public JSONObject toJsonObject() {

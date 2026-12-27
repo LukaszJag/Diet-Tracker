@@ -49,7 +49,10 @@ public class Notes extends AppCompatActivity {
     private EditText filterSubtitle;
     private Spinner filterCategorySpinner;
     private Spinner filterUrgentlySpinner;
+    private Spinner filterUrgencyValueSpinner;
     private Spinner sortSpinner;
+    private int lastUrgencySignature = 0;
+    private static boolean urgencySchemaChecked = false;
     private CheckBox filterCbLearning, filterCbGeneral, filterCbToday, filterCbToBuy, filterCbWeekly, filterCbMonthly;
     private Button btnCalendarFilter;
     private Button btnClearDateFilter;
@@ -74,6 +77,7 @@ public class Notes extends AppCompatActivity {
         filterSubtitle = findViewById(R.id.filterSubtitle);
         filterCategorySpinner = findViewById(R.id.filterCategorySpinner);
         filterUrgentlySpinner = findViewById(R.id.filterUrgentlySpinner);
+        filterUrgencyValueSpinner = findViewById(R.id.filterUrgencyValueSpinner);
         sortSpinner = findViewById(R.id.sortSpinner);
         filterCbLearning = findViewById(R.id.filterCbLearning);
         filterCbGeneral = findViewById(R.id.filterCbGeneral);
@@ -88,7 +92,7 @@ public class Notes extends AppCompatActivity {
 
         recyclerView = findViewById(R.id.recyclerView);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new MyAdapter();
+        adapter = new MyAdapter(this);
         recyclerView.setAdapter(adapter);
 
         findViewById(R.id.button).setOnClickListener(v -> showNoteDialog(null));
@@ -99,14 +103,19 @@ public class Notes extends AppCompatActivity {
         setupFilterSpinners();
         setupSortSpinner();
         setupFilterListeners();
+        lastUrgencySignature = AppSettings.getNoteUrgencySignature(this);
         ThemeHelper.applyNotesScreenTheme(this);
         NotesUiHelper.applyNotesScreenSizes(this);
+        ensureNotesUrgencySchemaOnce();
         fetchNotesFromAzure();
 
         AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
             if (success) {
                 ThemeHelper.applyNotesScreenTheme(Notes.this);
                 NotesUiHelper.applyNotesScreenSizes(Notes.this);
+                setupUrgencyFilterSpinner();
+                lastUrgencySignature = AppSettings.getNoteUrgencySignature(Notes.this);
+                applyFilters();
                 if (adapter != null) adapter.refreshUiSizes(Notes.this);
             }
         }));
@@ -118,6 +127,13 @@ public class Notes extends AppCompatActivity {
         super.onResume();
         ThemeHelper.applyNotesScreenTheme(this);
         NotesUiHelper.applyNotesScreenSizes(this);
+        int currentUrgSig = AppSettings.getNoteUrgencySignature(this);
+        if (currentUrgSig != lastUrgencySignature) {
+            lastUrgencySignature = currentUrgSig;
+            setupUrgencyFilterSpinner();
+            applyFilters();
+            fetchNotesFromAzure();
+        }
         if (adapter != null) {
             adapter.refreshUiSizes(this);
         }
@@ -221,6 +237,39 @@ public class Notes extends AppCompatActivity {
         filterCategorySpinner.setAdapter(mainCatAdapter);
 
         updateSubcategoryFilterSpinner("All Categories");
+        setupUrgencyFilterSpinner();
+    }
+
+    private void setupUrgencyFilterSpinner() {
+        if (filterUrgencyValueSpinner == null) return;
+        String previousSelection = filterUrgencyValueSpinner.getSelectedItem() != null
+                ? filterUrgencyValueSpinner.getSelectedItem().toString()
+                : "All Urgencies";
+
+        List<String> urgencyFilters = new ArrayList<>();
+        urgencyFilters.add("All Urgencies");
+        urgencyFilters.addAll(AppSettings.getNoteUrgencyLabels(this));
+
+        ArrayAdapter<String> urgAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, urgencyFilters);
+        filterUrgencyValueSpinner.setAdapter(urgAdapter);
+
+        int idx = 0;
+        for (int i = 0; i < urgencyFilters.size(); i++) {
+            if (urgencyFilters.get(i).equalsIgnoreCase(previousSelection)) {
+                idx = i;
+                break;
+            }
+        }
+        filterUrgencyValueSpinner.setSelection(idx);
+    }
+
+    private void ensureNotesUrgencySchemaOnce() {
+        if (urgencySchemaChecked) return;
+        urgencySchemaChecked = true;
+        GetFromSQLDatabase.runAzureQueryAIChat(QueryMaker.ensureNotesUrgencySchemaQuery(), new AzureDataCallback() {
+            @Override public void onSuccess(ArrayList<RowInTable> resultTable) {}
+            @Override public void onFailure(String errorMessage) {}
+        });
     }
 
     private void updateSubcategoryFilterSpinner(String mainCategory) {
@@ -266,7 +315,7 @@ public class Notes extends AppCompatActivity {
                                 row.getValue("description"),
                                 cat,
                                 subcat,
-                                row.getValue("is_urgently"),
+                                Note.normalizeRawUrgency(row.getValue("is_urgently"), Notes.this),
                                 "true".equalsIgnoreCase(row.getValue("is_learning")) || "1".equals(row.getValue("is_learning")),
                                 "true".equalsIgnoreCase(row.getValue("is_general_to_do")) || "1".equals(row.getValue("is_general_to_do")),
                                 "true".equalsIgnoreCase(row.getValue("is_today_task")) || "1".equals(row.getValue("is_today_task")),
@@ -305,6 +354,7 @@ public class Notes extends AppCompatActivity {
         final View categoryGrid = dialogView.findViewById(R.id.gridview);
         final Spinner spinnerCategory = dialogView.findViewById(R.id.dialogSpinnerCategory);
         final Spinner spinnerSubcategory = dialogView.findViewById(R.id.dialogSpinnerSubcategory);
+        final Spinner spinnerUrgency = dialogView.findViewById(R.id.dialogSpinnerUrgency);
         final CheckBox cbLearn = dialogView.findViewById(R.id.dialogCbLearning);
         final CheckBox cbGen = dialogView.findViewById(R.id.dialogCbGeneral);
         final CheckBox cbToday = dialogView.findViewById(R.id.dialogCbToday);
@@ -320,6 +370,28 @@ public class Notes extends AppCompatActivity {
         final Button btnDelete = dialogView.findViewById(R.id.dialogBtnDelete);
 
         boolean isEditMode = (note != null);
+
+        List<String> urgencyLabels = new ArrayList<>(AppSettings.getNoteUrgencyLabels(this));
+        String targetUrgency = isEditMode
+                ? Note.normalizeRawUrgency(note.getNoteUrgently(), this)
+                : AppSettings.getDefaultUrgencyLabel(this);
+
+        int selectedUrgencyIdx = -1;
+        for (int i = 0; i < urgencyLabels.size(); i++) {
+            if (urgencyLabels.get(i).equalsIgnoreCase(targetUrgency)) {
+                selectedUrgencyIdx = i;
+                break;
+            }
+        }
+        if (selectedUrgencyIdx == -1 && targetUrgency != null && !targetUrgency.trim().isEmpty()) {
+            urgencyLabels.add(targetUrgency);
+            selectedUrgencyIdx = urgencyLabels.size() - 1;
+        }
+        if (selectedUrgencyIdx < 0) selectedUrgencyIdx = 0;
+
+        ArrayAdapter<String> urgencyAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, urgencyLabels);
+        spinnerUrgency.setAdapter(urgencyAdapter);
+        spinnerUrgency.setSelection(selectedUrgencyIdx);
 
         List<String> mainCategories = NoteCategoryData.getMainCategories();
         ArrayAdapter<String> catAdapter = NotesUiHelper.createCompactSpinnerAdapter(this, mainCategories);
@@ -396,55 +468,27 @@ public class Notes extends AppCompatActivity {
                 }
             }
 
-            String q;
-            if (isEditMode) {
-                q = QueryMaker.updateNoteQuery(
-                        note.getId(),
-                        title.getText().toString(),
-                        subtitle.getText().toString(),
-                        desc.getText().toString(),
-                        selectedMain,
-                        selectedSub,
-                        false,
-                        cbLearn.isChecked(),
-                        cbGen.isChecked(),
-                        cbToday.isChecked(),
-                        cbBuy.isChecked(),
-                        cbWeekly.isChecked(),
-                        cbMonthly.isChecked(),
-                        null
-                );
-            } else {
-                String currentDate = getCurrentUtcTimestampForSql();
-                q = QueryMaker.insertNoteQuery(
-                        title.getText().toString(),
-                        subtitle.getText().toString(),
-                        desc.getText().toString(),
-                        selectedMain,
-                        selectedSub,
-                        false,
-                        cbLearn.isChecked(),
-                        cbGen.isChecked(),
-                        cbToday.isChecked(),
-                        cbBuy.isChecked(),
-                        cbWeekly.isChecked(),
-                        cbMonthly.isChecked(),
-                        currentDate,
-                        null
-                );
-            }
+            String selectedUrgency = spinnerUrgency.getSelectedItem() != null
+                    ? spinnerUrgency.getSelectedItem().toString()
+                    : AppSettings.getDefaultUrgencyLabel(this);
 
-            GetFromSQLDatabase.runAzureQueryAIChat(q, new AzureDataCallback() {
-                @Override public void onSuccess(ArrayList<RowInTable> res) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(Notes.this, isEditMode ? "Updated!" : "Saved!", Toast.LENGTH_SHORT).show();
-                        fetchNotesFromAzure();
-                    });
-                }
-                @Override public void onFailure(String err) {
-                    runOnUiThread(() -> Toast.makeText(Notes.this, "Error: " + err, Toast.LENGTH_SHORT).show());
-                }
-            });
+            saveNoteWithUrgencyRetry(
+                    isEditMode,
+                    note,
+                    title.getText().toString(),
+                    subtitle.getText().toString(),
+                    desc.getText().toString(),
+                    selectedMain,
+                    selectedSub,
+                    selectedUrgency,
+                    cbLearn.isChecked(),
+                    cbGen.isChecked(),
+                    cbToday.isChecked(),
+                    cbBuy.isChecked(),
+                    cbWeekly.isChecked(),
+                    cbMonthly.isChecked(),
+                    true
+            );
         });
 
         builder.setNegativeButton("Cancel", null);
@@ -563,6 +607,18 @@ public class Notes extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        if (filterUrgencyValueSpinner != null) {
+            filterUrgencyValueSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    applyFilters();
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) {}
+            });
+        }
+
         android.widget.CompoundButton.OnCheckedChangeListener cbListener = (buttonView, isChecked) -> applyFilters();
         filterCbLearning.setOnCheckedChangeListener(cbListener);
         filterCbGeneral.setOnCheckedChangeListener(cbListener);
@@ -582,12 +638,17 @@ public class Notes extends AppCompatActivity {
         String selectedSubcat = filterUrgentlySpinner.getSelectedItem() != null ?
                 filterUrgentlySpinner.getSelectedItem().toString() : "All Subcategories";
 
+        String selectedUrgency = (filterUrgencyValueSpinner != null && filterUrgencyValueSpinner.getSelectedItem() != null)
+                ? filterUrgencyValueSpinner.getSelectedItem().toString()
+                : "All Urgencies";
+
         // Filter through adapter
         adapter.filter(
                 title,
                 subtitle,
                 selectedCat,
                 selectedSubcat,
+                selectedUrgency,
                 filterCbLearning.isChecked(),
                 filterCbGeneral.isChecked(),
                 filterCbToday.isChecked(),
@@ -626,6 +687,96 @@ public class Notes extends AppCompatActivity {
             });
 
             datePicker.show(getSupportFragmentManager(), "MATERIAL_DATE_PICKER");
+        });
+    }
+
+    private void saveNoteWithUrgencyRetry(
+            boolean isEditMode,
+            Note existingNote,
+            String noteTitle,
+            String noteSubtitle,
+            String noteDescription,
+            String selectedMain,
+            String selectedSub,
+            String selectedUrgency,
+            boolean isLearning,
+            boolean isGeneral,
+            boolean isToday,
+            boolean isToBuy,
+            boolean isWeekly,
+            boolean isMonthly,
+            boolean allowSchemaRetry) {
+
+        String q;
+        if (isEditMode) {
+            q = QueryMaker.updateNoteQuery(
+                    existingNote.getId(),
+                    noteTitle,
+                    noteSubtitle,
+                    noteDescription,
+                    selectedMain,
+                    selectedSub,
+                    selectedUrgency,
+                    isLearning,
+                    isGeneral,
+                    isToday,
+                    isToBuy,
+                    isWeekly,
+                    isMonthly,
+                    null
+            );
+        } else {
+            String currentDate = getCurrentUtcTimestampForSql();
+            q = QueryMaker.insertNoteQuery(
+                    noteTitle,
+                    noteSubtitle,
+                    noteDescription,
+                    selectedMain,
+                    selectedSub,
+                    selectedUrgency,
+                    isLearning,
+                    isGeneral,
+                    isToday,
+                    isToBuy,
+                    isWeekly,
+                    isMonthly,
+                    currentDate,
+                    null
+            );
+        }
+
+        GetFromSQLDatabase.runAzureQueryAIChat(q, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> res) {
+                runOnUiThread(() -> {
+                    Toast.makeText(Notes.this, isEditMode ? "Updated!" : "Saved!", Toast.LENGTH_SHORT).show();
+                    fetchNotesFromAzure();
+                });
+            }
+
+            @Override
+            public void onFailure(String err) {
+                String lower = err != null ? err.toLowerCase(Locale.ROOT) : "";
+                if (allowSchemaRetry && (lower.contains("bit") || lower.contains("conversion failed"))) {
+                    GetFromSQLDatabase.runAzureQueryAIChat(QueryMaker.ensureNotesUrgencySchemaQuery(), new AzureDataCallback() {
+                        @Override
+                        public void onSuccess(ArrayList<RowInTable> r) {
+                            saveNoteWithUrgencyRetry(isEditMode, existingNote, noteTitle, noteSubtitle, noteDescription,
+                                    selectedMain, selectedSub, selectedUrgency,
+                                    isLearning, isGeneral, isToday, isToBuy, isWeekly, isMonthly, false);
+                        }
+
+                        @Override
+                        public void onFailure(String schemaErr) {
+                            runOnUiThread(() -> Toast.makeText(Notes.this,
+                                    "DB column [is_urgently] needs update_notes_urgency_azure.sql: " + err,
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    });
+                } else {
+                    runOnUiThread(() -> Toast.makeText(Notes.this, "Error: " + err, Toast.LENGTH_SHORT).show());
+                }
+            }
         });
     }
 

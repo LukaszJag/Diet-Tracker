@@ -181,7 +181,7 @@ public class ThemeHelper {
         View filterLayout = activity.findViewById(R.id.filterLayout);
         if (filterLayout != null) filterLayout.setBackgroundColor(filterBg);
 
-        int[] labelIds = {R.id.tvFilterByLabel, R.id.tvDateFilterLabel, R.id.tvHideSectionLabel, R.id.tvSortByLabel};
+        int[] labelIds = {R.id.tvFilterByLabel, R.id.tvDateFilterLabel, R.id.tvHideSectionLabel, R.id.tvUrgencyFilterLabel, R.id.tvSortByLabel};
         for (int id : labelIds) {
             TextView tv = activity.findViewById(id);
             if (tv != null) tv.setTextColor(secondaryText);
@@ -230,7 +230,7 @@ public class ThemeHelper {
 
         int[] labelIds = {
                 R.id.tvHistoryFilterByLabel, R.id.tvHistoryStatusLabel,
-                R.id.tvHistoryHideSectionLabel, R.id.tvHistorySortByLabel
+                R.id.tvHistoryHideSectionLabel, R.id.tvHistoryUrgencyLabel, R.id.tvHistorySortByLabel
         };
         for (int id : labelIds) {
             TextView tv = activity.findViewById(id);
@@ -268,6 +268,9 @@ public class ThemeHelper {
 
         TextView headerTv = dialogView.findViewById(R.id.dialogHeaderTitle);
         if (headerTv != null) headerTv.setTextColor(primaryText);
+
+        TextView urgencyLabel = dialogView.findViewById(R.id.tvDialogUrgencyLabel);
+        if (urgencyLabel != null) urgencyLabel.setTextColor(secondaryText);
 
         applyEditTextColors(dialogView.findViewById(R.id.dialogTitle), primaryText, secondaryText, accent);
         applyEditTextColors(dialogView.findViewById(R.id.dialogSubtitle), primaryText, secondaryText, accent);
@@ -619,9 +622,9 @@ public class ThemeHelper {
             ((CheckBox) view).setTextColor(primaryText);
         } else if (view instanceof TextView) {
             int id = view.getId();
-            if (id == R.id.tvSizeSettingDefault || id == R.id.tvColorDefault || id == R.id.tvCategoryHex || id == R.id.tvColorHex) {
+            if (id == R.id.tvSizeSettingDefault || id == R.id.tvColorDefault || id == R.id.tvCategoryHex || id == R.id.tvColorHex || id == R.id.tvUrgencyItemMeta || id == R.id.tvUrgencyDialogColorText) {
                 ((TextView) view).setTextColor(secondaryText);
-            } else if (id != R.id.cpColorPreview && id != R.id.viewColorSwatch && id != R.id.viewCategoryColorPreview) {
+            } else if (id != R.id.cpColorPreview && id != R.id.viewColorSwatch && id != R.id.viewCategoryColorPreview && id != R.id.viewUrgencyColorSwatch && id != R.id.viewUrgencyDialogColorPreview) {
                 ((TextView) view).setTextColor(primaryText);
             }
         } else if (view instanceof ViewGroup) {

@@ -122,18 +122,31 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     private boolean lastShowToBuyOnly = false;
     private boolean lastShowWeeklyOnly = false;
     private boolean lastShowMonthlyOnly = false;
+    private String lastUrgency = "All Urgencies";
     private String lastStatusFilter = "ALL";
     private Set<String> lastSelectedDates = null;
     private boolean isHistoryMode = false;
+    private Context appContext;
 
     private NotesUiHelper.ItemSizeSnapshot uiSizeSnapshot;
     private long uiSizeVersion = 1L;
 
     public MyAdapter() {
-        this(false);
+        this((Context) null, false);
     }
 
     public MyAdapter(boolean isHistoryMode) {
+        this((Context) null, isHistoryMode);
+    }
+
+    public MyAdapter(Context context) {
+        this(context, false);
+    }
+
+    public MyAdapter(Context context, boolean isHistoryMode) {
+        if (context != null) {
+            this.appContext = context.getApplicationContext();
+        }
         this.isHistoryMode = isHistoryMode;
         this.noteList = new ArrayList<>();
         this.originalList = new ArrayList<>();
@@ -141,6 +154,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
     public void refreshUiSizes(Context context) {
         if (context == null) return;
+        this.appContext = context.getApplicationContext();
         uiSizeVersion++;
         uiSizeSnapshot = new NotesUiHelper.ItemSizeSnapshot(context, uiSizeVersion);
         notifyDataSetChanged();
@@ -165,7 +179,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     public void setSortCriteria(int criteria) {
         this.sortCriteria = criteria;
         if (criteria == SORT_NONE) {
-            filter(lastTitle, lastSubtitle, lastMainCategory, lastSubcategory,
+            filter(lastTitle, lastSubtitle, lastMainCategory, lastSubcategory, lastUrgency,
                     lastShowLearningOnly, lastShowGeneralOnly, lastShowTodayOnly, lastShowToBuyOnly,
                     lastShowWeeklyOnly, lastShowMonthlyOnly,
                     lastStatusFilter, lastSelectedDates);
@@ -296,7 +310,19 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
 
     private int getUrgencyWeight(Note note) {
         if (note == null || note.getNoteUrgently() == null) return 0;
-        String urgency = note.getNoteUrgently().trim().toLowerCase(Locale.ROOT);
+        String raw = note.getNoteUrgently().trim();
+        if (appContext != null) {
+            NoteUrgencyOption direct = AppSettings.findUrgencyOptionByLabel(appContext, raw);
+            if (direct != null) {
+                return direct.getPriorityWeight();
+            }
+            String normalized = Note.normalizeRawUrgency(raw, appContext);
+            NoteUrgencyOption opt = AppSettings.findUrgencyOptionByLabel(appContext, normalized);
+            if (opt != null) {
+                return opt.getPriorityWeight();
+            }
+        }
+        String urgency = raw.toLowerCase(Locale.ROOT);
         switch (urgency) {
             case "asap":
                 return 60;
@@ -388,10 +414,41 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
                        boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
                        boolean showWeeklyOnly, boolean showMonthlyOnly,
                        String statusFilter, Set<String> selectedDates) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, "All Urgencies",
+                showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly,
+                showWeeklyOnly, showMonthlyOnly, statusFilter, selectedDates);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       String selectedUrgency,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       boolean showWeeklyOnly, boolean showMonthlyOnly,
+                       Set<String> selectedDates) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, selectedUrgency,
+                showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly,
+                showWeeklyOnly, showMonthlyOnly, "ALL", selectedDates);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       String selectedUrgency,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       boolean showWeeklyOnly, boolean showMonthlyOnly,
+                       String statusFilter) {
+        filter(title, subtitle, selectedMainCategory, selectedSubcategory, selectedUrgency,
+                showLearningOnly, showGeneralOnly, showTodayOnly, showToBuyOnly,
+                showWeeklyOnly, showMonthlyOnly, statusFilter, null);
+    }
+
+    public void filter(String title, String subtitle, String selectedMainCategory, String selectedSubcategory,
+                       String selectedUrgency,
+                       boolean showLearningOnly, boolean showGeneralOnly, boolean showTodayOnly, boolean showToBuyOnly,
+                       boolean showWeeklyOnly, boolean showMonthlyOnly,
+                       String statusFilter, Set<String> selectedDates) {
         this.lastTitle = title;
         this.lastSubtitle = subtitle;
         this.lastMainCategory = selectedMainCategory;
         this.lastSubcategory = selectedSubcategory;
+        this.lastUrgency = (selectedUrgency != null && !selectedUrgency.trim().isEmpty()) ? selectedUrgency : "All Urgencies";
         this.lastShowLearningOnly = showLearningOnly;
         this.lastShowGeneralOnly = showGeneralOnly;
         this.lastShowTodayOnly = showTodayOnly;
@@ -406,6 +463,8 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         String qSub = (subtitle != null) ? subtitle.toLowerCase().trim() : "";
         boolean isAllCategories = (selectedMainCategory == null || selectedMainCategory.equals("All Categories"));
         boolean isAllSubcategories = (selectedSubcategory == null || selectedSubcategory.equals("All Subcategories"));
+        boolean isAllUrgencies = (selectedUrgency == null || selectedUrgency.trim().isEmpty()
+                || "All Urgencies".equalsIgnoreCase(selectedUrgency.trim()));
 
         boolean hasDateFilter = (selectedDates != null && !selectedDates.isEmpty());
 
@@ -419,6 +478,12 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
                 if (matchCat && !isAllSubcategories) {
                     matchCat = note.getNoteSubcategory() != null && note.getNoteSubcategory().equalsIgnoreCase(selectedSubcategory.trim());
                 }
+            }
+
+            boolean matchUrgency = true;
+            if (!isAllUrgencies) {
+                String noteUrg = Note.normalizeRawUrgency(note.getNoteUrgently(), appContext);
+                matchUrgency = noteUrg != null && noteUrg.equalsIgnoreCase(selectedUrgency.trim());
             }
 
             boolean matchLearning = !showLearningOnly || note.isLearning();
@@ -444,7 +509,7 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
                 matchDate = (created != null && selectedDates.contains(created));
             }
 
-            if (matchTitle && matchSub && matchCat && matchLearning && matchGeneral
+            if (matchTitle && matchSub && matchCat && matchUrgency && matchLearning && matchGeneral
                     && matchToday && matchToBuy && matchWeekly && matchMonthly
                     && matchStatus && matchDate) {
                 noteList.add(note);
@@ -457,6 +522,9 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
     @NonNull
     @Override
     public MyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        if (this.appContext == null) {
+            this.appContext = parent.getContext().getApplicationContext();
+        }
         View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_layout, parent, false);
         return new MyViewHolder(view);
     }
@@ -562,8 +630,15 @@ public class MyAdapter extends RecyclerView.Adapter<MyAdapter.MyViewHolder> {
         holder.tvCategory.setText("Category: " + catDisplay);
         holder.tvCategory.setTextColor(catColor);
 
-        holder.tvUrgently.setText("Urgently: " + (currentItem.getNoteUrgently() != null ? currentItem.getNoteUrgently() : "-"));
-        holder.tvUrgently.setTextColor(urgColor);
+        String displayUrgency = Note.normalizeRawUrgency(currentItem.getNoteUrgently(), context);
+        holder.tvUrgently.setText("Urgently: " + displayUrgency);
+        NoteUrgencyOption urgOption = AppSettings.findUrgencyOptionByLabel(context, displayUrgency);
+        if (urgOption != null && urgOption.hasCustomColor()) {
+            int customUrgColor = urgOption.parseColorOrFallback(urgColor);
+            holder.tvUrgently.setTextColor(ThemeHelper.ensureContrastOnNoteBg(customUrgColor, isDarkBg));
+        } else {
+            holder.tvUrgently.setTextColor(urgColor);
+        }
 
         holder.cbIsLearning.setChecked(currentItem.isLearning());
         holder.cbIsGeneralToDo.setChecked(currentItem.isGeneralToDo());
