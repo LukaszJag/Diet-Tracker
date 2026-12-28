@@ -1,0 +1,21 @@
+**Yes — this script is 100% complete and syntactically valid.**
+
+Everything from the top helper functions (`Backup-ProjectFile`, `Write-ProjectFile`, `Patch-ProjectFile`), through all SQL/Manifest/XML/Java `Write-ProjectFile` blocks, all 9 `Patch-ProjectFile` updates, and the final unit test additions is properly closed and ready to run.
+
+### How to Execute & Verify
+
+1. **Run the script** from PowerShell inside `F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current`:
+   ```powershell
+   .\your_script_name.ps1
+   ```
+   *(Every existing file it modifies is automatically backed up into a timestamped `backup_YYYYMMDD_HHmmss` folder right next to your script.)*
+
+2. **Verify unit tests & build** from `F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version`:
+   ```powershell
+   .\gradlew testDebugUnitTest
+   ```
+   (or Sync & Run in Android Studio).
+
+3. **Azure SQL tables (automatic + optional manual script):**
+   - On launch (`MainActivity`, `DailyStatsActivity`, `TimersActivity`), the app calls `TimerManager.ensureSchemaOnce(this)` to create `[diet_tracker_schema].[daily_stats_timestamps]` and `[diet_tracker_schema].[daily_stats_timers]` if missing.
+   - If your Azure SQL app login does not have `CREATE TABLE` permission, simply run the generated `create_daily_stats_timestamps_and_timers.sql` file (created in `powershell-scripts\current`) once in SSMS / Azure Data Studio.

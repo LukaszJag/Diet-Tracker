@@ -1,0 +1,163 @@
+**No — do NOT run the pasted file as-is.**
+
+It is **almost** complete, but merging Part 1 and Part 2 introduced **two breaking syntax issues** plus one minor patch edge case:
+
+### What is wrong in the pasted file
+1. **Unclosed here-string & truncated code (CRITICAL):**
+   Right in the middle of the script (inside `ReadingBooksStorage.java`), you still have the cut-off block ending at:
+   ```powershell
+                   pages = StatsDuration
+   ```
+   Because `@'` was never closed with `'@`, PowerShell will treat the entire rest of your script (until `TimerCircleView.java`'s `'@`) as text inside `ReadingBooksStorage.java`, corrupting `ReadingBooksStorage.java`, skipping `TimerCircleView.java`, and crashing with a syntax error.
+2. **Duplicate script header in the middle:**
+   Right after `pages = StatsDuration`, `$ErrorActionPreference = "Stop"`, `$BackupDir`, and `Write-ProjectFile` are declared a second time (`Write-ProjectFile` in Part 2 doesn't accept `-BaseRoot`, whereas Part 1 did).
+3. **Minor polish items worth fixing before running:**
+   - In `DailyStatsActivity.java`, `styleSectionTabs();` appears twice; patching with specific anchors ensures `updateTimersToolbarButton()` is placed cleanly.
+   - Passing `(category, bookSub, ...)` and `(category, gameSub, ...)` in `showReadingBookActionsDialog` / `showGamingActionsDialog` lets the `▶ Start Timer` button show inside those dialogs too.
+   - Adding `android:maxLines="1"` to `btnCardPlusOne` and `btnCardStopSave` in `item_timer_card.xml` prevents 2-line text wrapping in dense 2-column split mode.
+
+---
+
+### How to Fix Your File in 10 Seconds
+
+1. **Delete** the incomplete `ReadingBooksStorage.java` block AND the duplicate header in the middle of your file. Specifically, find the line:
+   ```powershell
+   # ==============================================================================
+   # 5. STORAGE EXPORTERS (ReadingBooksStorage, HobbyStorage, GamingStorage)
+   # ==============================================================================
+   ```
+   and **delete everything from that line down through**:
+   ```powershell
+       [System.IO.File]::WriteAllText($fullPath, $work, $Utf8NoBom)
+       Write-Host "[PATCH] $RelativePath" -ForegroundColor Cyan
+   }
+   ```
+   (Right above `# ==============================================================================` / `# 1. NEW CLASSES: TimerCircleView, TimerSettingsActivity, TimersActivity`).
+
+2. **Add the `Patch-ProjectFile` and `Backup-ProjectFile` helper functions** right under `Write-ProjectFile` at the **top** of your file (so the top section has all three helpers: `Backup-ProjectFile`, `Write-ProjectFile`, and `Patch-ProjectFile`).
+
+To make this effortless and 100% error-proof, here are the exact two blocks to ensure at the top/middle of your single `.ps1` file:
+
+#### Block A — Replace the helpers at the VERY TOP of your file (from `$Timestamp = ...` through the closing `}` of `Write-ProjectFile`) with:
+```powershell
+$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$BackupDir = Join-Path $ScriptDir ("backup_" + $Timestamp)
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Backup-ProjectFile {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    if (Test-Path $fullPath) {
+        $backupTarget = Join-Path $BackupDir $RelativePath
+        $backupParent = Split-Path -Parent $backupTarget
+        if (-not (Test-Path $backupParent)) {
+            New-Item -ItemType Directory -Path $backupParent -Force | Out-Null
+        }
+        Copy-Item -Path $fullPath -Destination $backupTarget -Force
+    }
+}
+
+function Write-ProjectFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativePath,
+        [Parameter(Mandatory = $true)][string]$Content,
+        [string]$BaseRoot = $SrcRoot
+    )
+    $fullPath = Join-Path $BaseRoot $RelativePath
+    $dir = Split-Path -Parent $fullPath
+    if (-not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    if ($BaseRoot -eq $SrcRoot) {
+        Backup-ProjectFile -RelativePath $RelativePath
+    }
+    $normalized = $Content.Replace("`r`n", "`n").Replace("`n", "`r`n")
+    [System.IO.File]::WriteAllText($fullPath, $normalized, $Utf8NoBom)
+    Write-Host "[WRITE] $RelativePath" -ForegroundColor Green
+}
+
+function Patch-ProjectFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativePath,
+        [Parameter(Mandatory = $true)][array]$Replacements
+    )
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    if (-not (Test-Path $fullPath)) {
+        throw "File to patch not found: $fullPath"
+    }
+    Backup-ProjectFile -RelativePath $RelativePath
+    $text = [System.IO.File]::ReadAllText($fullPath, $Utf8NoBom)
+    $usesCrlf = $text.Contains("`r`n")
+    $work = $text.Replace("`r`n", "`n")
+
+    for ($i = 0; $i -lt $Replacements.Count; $i++) {
+        $find = $Replacements[$i].Find.Replace("`r`n", "`n")
+        $replace = $Replacements[$i].Replace.Replace("`r`n", "`n")
+        if (-not $work.Contains($find)) {
+            throw "Patch #$i failed for $RelativePath. Anchor not found:`n$find"
+        }
+        $work = $work.Replace($find, $replace)
+    }
+
+    if ($usesCrlf) {
+        $work = $work.Replace("`n", "`r`n")
+    }
+    [System.IO.File]::WriteAllText($fullPath, $work, $Utf8NoBom)
+    Write-Host "[PATCH] $RelativePath" -ForegroundColor Cyan
+}
+```
+
+#### Block B — In `item_timer_card.xml` (optional polish for narrow screens):
+Ensure `btnCardPlusOne` and `btnCardStopSave` include `android:maxLines="1"` (so `+1:00` and `■ Save` never wrap to two lines in a 3×2 grid).
+
+#### Block C — Optional cleanup in `DailyStatsActivity.java` patch:
+In the `Patch-ProjectFile ... DailyStatsActivity.java` section, you can also add these two replacements inside the `-Replacements @(...)` array so the `▶ Start Timer` button is enabled when opening Reading/Gaming from the row popup menu as well:
+```powershell
+    @{
+        Find = @'
+                    if (which == 0) {
+                        if (!bookSub.getActivities().isEmpty() && !bookSub.getActivities().get(0).getMetrics().isEmpty()) {
+                            showAddMetricDialog("Reading books > " + bookSub.getNumber() + ". " + bookSub.getName(),
+                                    bookSub.getActivities().get(0).getMetrics().get(0));
+                        }
+                    } else if (which == 1) showEditSubcategoryTextDialog(bookSub);
+'@
+        Replace = @'
+                    if (which == 0) {
+                        if (!bookSub.getActivities().isEmpty() && !bookSub.getActivities().get(0).getMetrics().isEmpty()) {
+                            LearningActivityRow act0 = bookSub.getActivities().get(0);
+                            showAddMetricDialog("Reading books > " + bookSub.getNumber() + ". " + bookSub.getName(),
+                                    act0.getMetrics().get(0), category, bookSub, act0);
+                        }
+                    } else if (which == 1) showEditSubcategoryTextDialog(bookSub);
+'@
+    },
+    @{
+        Find = @'
+                    if (which == 0) {
+                        if (!gameSub.getActivities().isEmpty() && !gameSub.getActivities().get(0).getMetrics().isEmpty()) {
+                            showAddMetricDialog("Gaming > " + gameSub.getNumber() + ". " + gameSub.getName(),
+                                    gameSub.getActivities().get(0).getMetrics().get(0));
+                        }
+                    } else if (which == 1) showEditSubcategoryTextDialog(gameSub);
+'@
+        Replace = @'
+                    if (which == 0) {
+                        if (!gameSub.getActivities().isEmpty() && !gameSub.getActivities().get(0).getMetrics().isEmpty()) {
+                            LearningActivityRow act0 = gameSub.getActivities().get(0);
+                            showAddMetricDialog("Gaming > " + gameSub.getNumber() + ". " + gameSub.getName(),
+                                    act0.getMetrics().get(0), category, gameSub, act0);
+                        }
+                    } else if (which == 1) showEditSubcategoryTextDialog(gameSub);
+'@
+    },
+```
+
+### Quick Syntax Check Before Running
+After editing your `.ps1` file, run this one-liner in PowerShell to verify there are **zero syntax errors** before executing it:
+```powershell
+$tokens = $null; $errors = $null
+[System.Management.Automation.Language.Parser]::ParseFile(".\your_script_name.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+$errors
+```
+If `$errors` prints nothing, the script is 100% syntactically valid and ready to run.

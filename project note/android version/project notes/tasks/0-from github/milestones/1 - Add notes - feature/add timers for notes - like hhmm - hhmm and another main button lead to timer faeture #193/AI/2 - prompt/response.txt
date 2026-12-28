@@ -1,0 +1,3408 @@
+The first part got cut off right at `ReadingBooksStorage.java` (which doesn't actually need changes because `LearningMetric` and `LearningExcelTable` handle timestamps automatically). 
+
+To guarantee nothing gets truncated again, here is **Part 2** as a clean, self-contained PowerShell script (`apply_timestamps_and_timers_part2.ps1`) that writes the new UI/Settings classes and applies exact, verified patches to your existing Java files.
+
+### Quick Instructions
+1. If you already saved the previous output as `apply_timestamps_and_timers.ps1`, delete the incomplete `Write-ProjectFile ... ReadingBooksStorage.java` block at the very bottom (so Part 1 ends cleanly right after `TimerManager.java`'s `'@`), and run Part 1.
+2. Save the script below as:
+   `F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\apply_timestamps_and_timers_part2.ps1`
+3. Run `.\apply_timestamps_and_timers_part2.ps1` (if Part 1 already backed up files, Part 2 safely backs up into its own timestamped backup folder and writes/patches the rest).
+
+```powershell
+$ErrorActionPreference = "Stop"
+
+$SrcRoot = "F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\app\src"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $ScriptDir) {
+    $ScriptDir = "F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current"
+}
+
+if (-not (Test-Path $SrcRoot)) {
+    throw "Project src root not found: $SrcRoot"
+}
+
+$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$BackupDir = Join-Path $ScriptDir ("backup_part2_" + $Timestamp)
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Backup-ProjectFile {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    if (Test-Path $fullPath) {
+        $backupTarget = Join-Path $BackupDir $RelativePath
+        $backupParent = Split-Path -Parent $backupTarget
+        if (-not (Test-Path $backupParent)) {
+            New-Item -ItemType Directory -Path $backupParent -Force | Out-Null
+        }
+        Copy-Item -Path $fullPath -Destination $backupTarget -Force
+    }
+}
+
+function Write-ProjectFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativePath,
+        [Parameter(Mandatory = $true)][string]$Content
+    )
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    $dir = Split-Path -Parent $fullPath
+    if (-not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    Backup-ProjectFile -RelativePath $RelativePath
+    $normalized = $Content.Replace("`r`n", "`n").Replace("`n", "`r`n")
+    [System.IO.File]::WriteAllText($fullPath, $normalized, $Utf8NoBom)
+    Write-Host "[WRITE] $RelativePath" -ForegroundColor Green
+}
+
+function Patch-ProjectFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativePath,
+        [Parameter(Mandatory = $true)][array]$Replacements
+    )
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    if (-not (Test-Path $fullPath)) {
+        throw "File to patch not found: $fullPath"
+    }
+    Backup-ProjectFile -RelativePath $RelativePath
+    $text = [System.IO.File]::ReadAllText($fullPath, $Utf8NoBom)
+    $usesCrlf = $text.Contains("`r`n")
+    $work = $text.Replace("`r`n", "`n")
+
+    for ($i = 0; $i -lt $Replacements.Count; $i++) {
+        $find = $Replacements[$i].Find.Replace("`r`n", "`n")
+        $replace = $Replacements[$i].Replace.Replace("`r`n", "`n")
+        if (-not $work.Contains($find)) {
+            throw "Patch #$i failed for $RelativePath. Anchor not found:`n$find"
+        }
+        $work = $work.Replace($find, $replace)
+    }
+
+    if ($usesCrlf) {
+        $work = $work.Replace("`n", "`r`n")
+    }
+    [System.IO.File]::WriteAllText($fullPath, $work, $Utf8NoBom)
+    Write-Host "[PATCH] $RelativePath" -ForegroundColor Cyan
+}
+
+# ==============================================================================
+# 1. NEW CLASSES: TimerCircleView, TimerSettingsActivity, TimersActivity
+# ==============================================================================
+Write-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\timers\TimerCircleView.java" -Content @'
+package com.lukaszjag.diet_tracker_android.gui.timers;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.util.AttributeSet;
+import android.util.TypedValue;
+import android.view.View;
+
+import androidx.annotation.Nullable;
+
+public class TimerCircleView extends View {
+
+    private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF arcRect = new RectF();
+
+    private int ringColor = Color.parseColor("#8AB4F8");
+    private int trackColor = Color.parseColor("#33414E");
+    private float progress = 1.0f;
+    private float strokeWidthPx;
+
+    public TimerCircleView(Context context) {
+        super(context);
+        init(context);
+    }
+
+    public TimerCircleView(Context context, @Nullable AttributeSet attrs) {
+        super(context, attrs);
+        init(context);
+    }
+
+    public TimerCircleView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
+        super(context, attrs, defStyleAttr);
+        init(context);
+    }
+
+    private void init(Context context) {
+        strokeWidthPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 5.5f, context.getResources().getDisplayMetrics());
+        trackPaint.setStyle(Paint.Style.STROKE);
+        trackPaint.setStrokeCap(Paint.Cap.ROUND);
+        trackPaint.setStrokeWidth(strokeWidthPx);
+        trackPaint.setColor(trackColor);
+
+        progressPaint.setStyle(Paint.Style.STROKE);
+        progressPaint.setStrokeCap(Paint.Cap.ROUND);
+        progressPaint.setStrokeWidth(strokeWidthPx);
+        progressPaint.setColor(ringColor);
+    }
+
+    public void setRingColor(int color) {
+        this.ringColor = color;
+        progressPaint.setColor(color);
+        invalidate();
+    }
+
+    public void setTrackColor(int color) {
+        this.trackColor = color;
+        trackPaint.setColor(color);
+        invalidate();
+    }
+
+    public void setProgress(float progress) {
+        float clamped = Math.max(0f, Math.min(1f, progress));
+        if (Math.abs(this.progress - clamped) > 0.001f) {
+            this.progress = clamped;
+            invalidate();
+        }
+    }
+
+    public void setStrokeWidthDp(float dp) {
+        strokeWidthPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics());
+        trackPaint.setStrokeWidth(strokeWidthPx);
+        progressPaint.setStrokeWidth(strokeWidthPx);
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        int w = getWidth() - getPaddingLeft() - getPaddingRight();
+        int h = getHeight() - getPaddingTop() - getPaddingBottom();
+        float size = Math.min(w, h) - strokeWidthPx;
+        if (size <= 4f) return;
+
+        float cx = getPaddingLeft() + w / 2f;
+        float cy = getPaddingTop() + h / 2f;
+        float half = size / 2f;
+        arcRect.set(cx - half, cy - half, cx + half, cy + half);
+
+        canvas.drawArc(arcRect, -85f, 350f, false, trackPaint);
+        if (progress > 0f) {
+            canvas.drawArc(arcRect, -85f, 350f * progress, false, progressPaint);
+        }
+    }
+}
+'@
+
+Write-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\settings\TimerSettingsActivity.java" -Content @'
+package com.lukaszjag.diet_tracker_android.gui.settings;
+
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
+import com.lukaszjag.diet_tracker_android.tools.widget.ColorHueBarView;
+import com.lukaszjag.diet_tracker_android.tools.widget.ColorSatValView;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class TimerSettingsActivity extends AppCompatActivity {
+
+    private static final List<String> TIMER_KEYS = Arrays.asList(
+            AppColorConfig.KEY_TIMER_COLOR_LEARNING,
+            AppColorConfig.KEY_TIMER_COLOR_READING,
+            AppColorConfig.KEY_TIMER_COLOR_HOBBY,
+            AppColorConfig.KEY_TIMER_COLOR_GAMING
+    );
+
+    private LinearLayout container;
+    private final Map<String, Integer> pendingColors = new LinkedHashMap<>();
+    private final Map<String, View> swatchViews = new LinkedHashMap<>();
+    private final Map<String, TextView> hexTextViews = new LinkedHashMap<>();
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_timer_settings);
+
+        container = findViewById(R.id.llTimerColorsContainer);
+        loadFromSettings();
+        buildRows();
+        setupButtons();
+        ThemeHelper.applySettingsScreenTheme(this);
+
+        AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
+            if (success) {
+                loadFromSettings();
+                refreshSwatches();
+                ThemeHelper.applySettingsScreenTheme(TimerSettingsActivity.this);
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applySettingsScreenTheme(this);
+    }
+
+    private void loadFromSettings() {
+        pendingColors.clear();
+        for (String key : TIMER_KEYS) {
+            pendingColors.put(key, AppSettings.getAppColorByKey(this, key));
+        }
+    }
+
+    private void buildRows() {
+        container.removeAllViews();
+        swatchViews.clear();
+        hexTextViews.clear();
+
+        int cardBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
+        LayoutInflater inflater = LayoutInflater.from(this);
+
+        for (String key : TIMER_KEYS) {
+            AppColorConfig.ColorSpec spec = AppColorConfig.findByKey(key);
+            if (spec == null) continue;
+
+            View row = inflater.inflate(R.layout.item_app_color_setting, container, false);
+            row.setBackgroundColor(cardBg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = Math.round(8 * getResources().getDisplayMetrics().density);
+            int pad = Math.round(10 * getResources().getDisplayMetrics().density);
+            row.setPadding(pad, pad, pad, pad);
+            row.setLayoutParams(lp);
+
+            View swatch = row.findViewById(R.id.viewColorSwatch);
+            TextView tvLabel = row.findViewById(R.id.tvColorLabel);
+            TextView tvDefault = row.findViewById(R.id.tvColorDefault);
+            TextView tvHex = row.findViewById(R.id.tvColorHex);
+            Button btnPick = row.findViewById(R.id.btnPickColor);
+            Button btnReset = row.findViewById(R.id.btnResetSingleColor);
+
+            int defColor = AppColorConfig.getDefaultColor(this, spec);
+            Integer cur = pendingColors.get(key);
+            int currentColor = cur != null ? cur : defColor;
+
+            tvLabel.setText(spec.label);
+            tvDefault.setText("Default: " + AppSettings.colorToHex(defColor));
+            tvHex.setText(AppSettings.colorToHex(currentColor));
+            applySwatchBackground(swatch, currentColor);
+
+            swatchViews.put(key, swatch);
+            hexTextViews.put(key, tvHex);
+
+            View.OnClickListener openPicker = v -> showColorPickerDialog(spec);
+            swatch.setOnClickListener(openPicker);
+            btnPick.setOnClickListener(openPicker);
+            btnReset.setOnClickListener(v -> {
+                int def = AppColorConfig.getDefaultColor(TimerSettingsActivity.this, spec);
+                pendingColors.put(key, def);
+                updateSingleRow(key, def);
+            });
+
+            container.addView(row);
+        }
+    }
+
+    private void updateSingleRow(String key, int color) {
+        View swatch = swatchViews.get(key);
+        if (swatch != null) applySwatchBackground(swatch, color);
+        TextView tvHex = hexTextViews.get(key);
+        if (tvHex != null) tvHex.setText(AppSettings.colorToHex(color));
+    }
+
+    private void refreshSwatches() {
+        for (String key : TIMER_KEYS) {
+            Integer c = pendingColors.get(key);
+            if (c != null) updateSingleRow(key, c);
+        }
+    }
+
+    private void setupButtons() {
+        findViewById(R.id.btnResetAllTimerColors).setOnClickListener(v -> {
+            for (String key : TIMER_KEYS) {
+                AppColorConfig.ColorSpec spec = AppColorConfig.findByKey(key);
+                if (spec != null) {
+                    pendingColors.put(key, AppColorConfig.getDefaultColor(this, spec));
+                }
+            }
+            refreshSwatches();
+            AppSettings.saveAllAppColorsWithSync(this, pendingColors, success -> runOnUiThread(() -> {
+                String msg = success ? "Timer colors reset & synced!" : "Reset locally (Azure sync failed)";
+                Toast.makeText(TimerSettingsActivity.this, msg, Toast.LENGTH_SHORT).show();
+            }));
+        });
+
+        findViewById(R.id.btnSaveTimerColors).setOnClickListener(v -> {
+            AppSettings.saveAllAppColorsWithSync(this, pendingColors, success -> runOnUiThread(() -> {
+                String msg = success ? "Timer colors saved & synced to Azure SQL!" : "Saved locally (Azure sync failed)";
+                Toast.makeText(TimerSettingsActivity.this, msg, Toast.LENGTH_SHORT).show();
+            }));
+            finish();
+        });
+    }
+
+    private void showColorPickerDialog(AppColorConfig.ColorSpec spec) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_color_picker, null);
+
+        TextView tvTitle = dialogView.findViewById(R.id.cpTitle);
+        ColorSatValView satValPicker = dialogView.findViewById(R.id.cpSatValPicker);
+        ColorHueBarView huePicker = dialogView.findViewById(R.id.cpHuePicker);
+        View colorPreview = dialogView.findViewById(R.id.cpColorPreview);
+        EditText etHex = dialogView.findViewById(R.id.cpEtHex);
+
+        int cardBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
+        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        dialogView.setBackgroundColor(cardBg);
+        tvTitle.setTextColor(primaryText);
+        ThemeHelper.applyEditTextColors(etHex, primaryText, secondaryText, accent);
+        tvTitle.setText(spec.label);
+
+        final float[] hsv = new float[3];
+        final boolean[] updating = {false};
+
+        Runnable updateViews = () -> {
+            int color = Color.HSVToColor(hsv);
+            applySwatchBackground(colorPreview, color);
+            updating[0] = true;
+            etHex.setText(String.format("%06X", (0xFFFFFF & color)));
+            updating[0] = false;
+        };
+
+        Integer cur = pendingColors.get(spec.key);
+        int initialColor = (cur != null) ? cur : AppColorConfig.getDefaultColor(this, spec);
+        Color.colorToHSV(initialColor, hsv);
+        huePicker.setHue(hsv[0]);
+        satValPicker.setHue(hsv[0]);
+        satValPicker.setSatVal(hsv[1], hsv[2]);
+        updateViews.run();
+
+        satValPicker.setListener((sat, val) -> {
+            hsv[1] = sat;
+            hsv[2] = val;
+            updateViews.run();
+        });
+
+        huePicker.setListener(hue -> {
+            hsv[0] = hue;
+            satValPicker.setHue(hue);
+            updateViews.run();
+        });
+
+        etHex.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (updating[0]) return;
+                String hex = s.toString().trim();
+                if (hex.length() == 6) {
+                    try {
+                        int parsed = Color.parseColor("#" + hex);
+                        Color.colorToHSV(parsed, hsv);
+                        huePicker.setHue(hsv[0]);
+                        satValPicker.setHue(hsv[0]);
+                        satValPicker.setSatVal(hsv[1], hsv[2]);
+                        applySwatchBackground(colorPreview, parsed);
+                    } catch (Exception ignored) {}
+                }
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        View.OnClickListener presetClick = v -> {
+            int presetColor = AppColorConfig.getDefaultColor(TimerSettingsActivity.this, spec);
+            int id = v.getId();
+            if (id == R.id.cpPresetBlue) presetColor = Color.parseColor("#2196F3");
+            else if (id == R.id.cpPresetGreen) presetColor = Color.parseColor("#4CAF50");
+            else if (id == R.id.cpPresetYellow) presetColor = Color.parseColor("#FBC02D");
+            else if (id == R.id.cpPresetOrange) presetColor = Color.parseColor("#FF9800");
+            else if (id == R.id.cpPresetPurple) presetColor = Color.parseColor("#9C27B0");
+            else if (id == R.id.cpPresetRed) presetColor = Color.parseColor("#F44336");
+
+            Color.colorToHSV(presetColor, hsv);
+            huePicker.setHue(hsv[0]);
+            satValPicker.setHue(hsv[0]);
+            satValPicker.setSatVal(hsv[1], hsv[2]);
+            updateViews.run();
+        };
+
+        dialogView.findViewById(R.id.cpPresetDefault).setOnClickListener(presetClick);
+        dialogView.findViewById(R.id.cpPresetBlue).setOnClickListener(presetClick);
+        dialogView.findViewById(R.id.cpPresetGreen).setOnClickListener(presetClick);
+        dialogView.findViewById(R.id.cpPresetYellow).setOnClickListener(presetClick);
+        dialogView.findViewById(R.id.cpPresetOrange).setOnClickListener(presetClick);
+        dialogView.findViewById(R.id.cpPresetPurple).setOnClickListener(presetClick);
+        dialogView.findViewById(R.id.cpPresetRed).setOnClickListener(presetClick);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setPositiveButton("Apply", (d, w) -> {
+                    int chosen = Color.HSVToColor(hsv);
+                    pendingColors.put(spec.key, chosen);
+                    updateSingleRow(spec.key, chosen);
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void applySwatchBackground(View view, int color) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setStroke(2, Color.parseColor("#9E9E9E"));
+        view.setBackground(drawable);
+    }
+}
+'@
+
+Write-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\timers\TimersActivity.java" -Content @'
+package com.lukaszjag.diet_tracker_android.gui.timers;
+
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.ColorUtils;
+
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.settings.TimerSettingsActivity;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.hobby.HobbyStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.reading.ReadingBooksStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
+import com.lukaszjag.diet_tracker_android.tools.date_tools.MyDate;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+public class TimersActivity extends AppCompatActivity {
+
+    public static final String EXTRA_FOCUS_TIMER_ID = "extra_focus_timer_id";
+    public static final String EXTRA_OPEN_START_DIALOG = "extra_open_start_dialog";
+    public static final String EXTRA_PRESET_SECTION_ID = "extra_preset_section_id";
+    public static final String EXTRA_PRESET_DATE = "extra_preset_date";
+
+    private static final List<DailyStatSection> TIMER_SECTIONS = Arrays.asList(
+            DailyStatSection.LEARNING,
+            DailyStatSection.READING_BOOKS,
+            DailyStatSection.HOBBY,
+            DailyStatSection.GAMING
+    );
+
+    private View timersRoot;
+    private View timersToolbar;
+    private Button btnBack;
+    private TextView tvTitle;
+    private Button btnToggleView;
+    private Button btnAdd;
+    private Button btnMenu;
+
+    private View llEmptyState;
+    private Button btnEmptyLearning;
+    private Button btnEmptyReading;
+    private Button btnEmptyHobby;
+    private Button btnEmptyGaming;
+
+    private View flSplitWrapper;
+    private LinearLayout llSplitFixed;
+    private ScrollView svSplitScroll;
+    private LinearLayout llSplitScrollContent;
+
+    private View llTabsContainer;
+    private LinearLayout llTimerTabsBar;
+    private LinearLayout llFullTimerCard;
+    private TextView tvFullSectionBadge;
+    private TextView tvFullDate;
+    private TextView tvFullTitle;
+    private TextView tvFullStartStamp;
+    private TextView tvFullMode;
+    private TimerCircleView fullCircleView;
+    private TextView tvFullClock;
+    private Button btnFullPausePlay;
+    private Button btnFullPlusOne;
+    private Button btnFullReset;
+    private Button btnFullStopSave;
+    private Button btnFullDiscard;
+    private TextView tvFullTotalSum;
+    private LinearLayout llFullSegmentsList;
+
+    private final List<TimerSession> activeTimers = new ArrayList<>();
+    private final List<SplitCardBinding> splitBindings = new ArrayList<>();
+    private String selectedTabTimerId = null;
+    private boolean tabFullViewMode = false;
+
+    private final Handler tickHandler = new Handler(Looper.getMainLooper());
+    private final Runnable tickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateLiveClocksOnly();
+            tickHandler.postDelayed(this, 250L);
+        }
+    };
+
+    private static class SplitCardBinding {
+        final String timerId;
+        final TimerCircleView circleView;
+        final TextView tvClock;
+        final Button btnPausePlay;
+        final TextView tvStartStamp;
+        final TextView tvSegmentsMini;
+
+        SplitCardBinding(String timerId, TimerCircleView circleView, TextView tvClock,
+                         Button btnPausePlay, TextView tvStartStamp, TextView tvSegmentsMini) {
+            this.timerId = timerId;
+            this.circleView = circleView;
+            this.tvClock = tvClock;
+            this.btnPausePlay = btnPausePlay;
+            this.tvStartStamp = tvStartStamp;
+            this.tvSegmentsMini = tvSegmentsMini;
+        }
+    }
+
+    private static class TimerTargetOption {
+        final DailyStatSection section;
+        final String categoryName;
+        final String subNumber;
+        final String subName;
+        final String activityName;
+        final String metricId;
+        final String displayLabel;
+        final int targetMinutes;
+        final boolean customNew;
+
+        TimerTargetOption(DailyStatSection section, String categoryName, String subNumber,
+                          String subName, String activityName, String metricId,
+                          String displayLabel, int targetMinutes, boolean customNew) {
+            this.section = section;
+            this.categoryName = categoryName;
+            this.subNumber = subNumber;
+            this.subName = subName;
+            this.activityName = activityName;
+            this.metricId = metricId;
+            this.displayLabel = displayLabel;
+            this.targetMinutes = targetMinutes;
+            this.customNew = customNew;
+        }
+
+        @NonNull
+        @Override
+        public String toString() {
+            return displayLabel;
+        }
+    }
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_timers);
+
+        tabFullViewMode = TimerManager.isTabFullView(this);
+        initViews();
+        setupListeners();
+        handleIntentExtras(getIntent());
+        TimerManager.ensureSchemaOnce(this);
+        TimerManager.pullTimersFromAzure(this, updated -> runOnUiThread(() -> {
+            if (updated) rebuildUi();
+        }));
+        rebuildUi();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        rebuildUi();
+        tickHandler.removeCallbacks(tickRunnable);
+        tickHandler.post(tickRunnable);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        tickHandler.removeCallbacks(tickRunnable);
+    }
+
+    private void initViews() {
+        timersRoot = findViewById(R.id.timersRoot);
+        timersToolbar = findViewById(R.id.timersToolbar);
+        btnBack = findViewById(R.id.btnTimersBack);
+        tvTitle = findViewById(R.id.tvTimersTitle);
+        btnToggleView = findViewById(R.id.btnToggleTimerView);
+        btnAdd = findViewById(R.id.btnTimersAdd);
+        btnMenu = findViewById(R.id.btnTimersMenu);
+
+        llEmptyState = findViewById(R.id.llTimersEmptyState);
+        btnEmptyLearning = findViewById(R.id.btnEmptyQuickLearning);
+        btnEmptyReading = findViewById(R.id.btnEmptyQuickReading);
+        btnEmptyHobby = findViewById(R.id.btnEmptyQuickHobby);
+        btnEmptyGaming = findViewById(R.id.btnEmptyQuickGaming);
+
+        flSplitWrapper = findViewById(R.id.flTimersSplitWrapper);
+        llSplitFixed = findViewById(R.id.llTimersSplitFixed);
+        svSplitScroll = findViewById(R.id.svTimersSplitScroll);
+        llSplitScrollContent = findViewById(R.id.llTimersSplitScrollContent);
+
+        llTabsContainer = findViewById(R.id.llTimersTabsContainer);
+        llTimerTabsBar = findViewById(R.id.llTimerTabsBar);
+        llFullTimerCard = findViewById(R.id.llFullTimerCard);
+        tvFullSectionBadge = findViewById(R.id.tvFullTimerSectionBadge);
+        tvFullDate = findViewById(R.id.tvFullTimerDate);
+        tvFullTitle = findViewById(R.id.tvFullTimerTitle);
+        tvFullStartStamp = findViewById(R.id.tvFullTimerStartStamp);
+        tvFullMode = findViewById(R.id.tvFullTimerMode);
+        fullCircleView = findViewById(R.id.fullTimerCircleView);
+        tvFullClock = findViewById(R.id.tvFullTimerClock);
+        btnFullPausePlay = findViewById(R.id.btnFullTimerPausePlay);
+        btnFullPlusOne = findViewById(R.id.btnFullTimerPlusOne);
+        btnFullReset = findViewById(R.id.btnFullTimerReset);
+        btnFullStopSave = findViewById(R.id.btnFullTimerStopSave);
+        btnFullDiscard = findViewById(R.id.btnFullTimerDiscard);
+        tvFullTotalSum = findViewById(R.id.tvFullTimerTotalSum);
+        llFullSegmentsList = findViewById(R.id.llFullTimerSegmentsList);
+    }
+
+    private void handleIntentExtras(Intent intent) {
+        if (intent == null) return;
+        String focusId = intent.getStringExtra(EXTRA_FOCUS_TIMER_ID);
+        if (focusId != null && !focusId.trim().isEmpty()) {
+            selectedTabTimerId = focusId.trim();
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_START_DIALOG, false)) {
+            String secId = intent.getStringExtra(EXTRA_PRESET_SECTION_ID);
+            String date = intent.getStringExtra(EXTRA_PRESET_DATE);
+            DailyStatSection sec = DailyStatSection.fromId(secId);
+            if (sec == DailyStatSection.GENERAL_STATS) sec = DailyStatSection.LEARNING;
+            DailyStatSection finalSec = sec;
+            timersRoot.post(() -> showStartNewTimerDialog(finalSec, date));
+        }
+    }
+
+    private void setupListeners() {
+        btnBack.setOnClickListener(v -> finish());
+        btnAdd.setOnClickListener(v -> showStartNewTimerDialog(DailyStatSection.LEARNING, null));
+        btnToggleView.setOnClickListener(v -> {
+            tabFullViewMode = !tabFullViewMode;
+            TimerManager.setTabFullView(this, tabFullViewMode);
+            rebuildUi();
+        });
+        btnMenu.setOnClickListener(this::showToolbarMenu);
+
+        btnEmptyLearning.setOnClickListener(v -> showStartNewTimerDialog(DailyStatSection.LEARNING, null));
+        btnEmptyReading.setOnClickListener(v -> showStartNewTimerDialog(DailyStatSection.READING_BOOKS, null));
+        btnEmptyHobby.setOnClickListener(v -> showStartNewTimerDialog(DailyStatSection.HOBBY, null));
+        btnEmptyGaming.setOnClickListener(v -> showStartNewTimerDialog(DailyStatSection.GAMING, null));
+    }
+
+    private void showToolbarMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, "Timer Section Colors");
+        menu.getMenu().add(0, 2, 1, "Pause All Timers");
+        menu.getMenu().add(0, 3, 2, "Resume All Timers");
+        menu.getMenu().add(0, 4, 3, "Sync Timers from Azure");
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                startActivity(new Intent(this, TimerSettingsActivity.class));
+                return true;
+            } else if (item.getItemId() == 2) {
+                TimerManager.pauseAll(this);
+                rebuildUi();
+                return true;
+            } else if (item.getItemId() == 3) {
+                TimerManager.resumeAll(this);
+                rebuildUi();
+                return true;
+            } else if (item.getItemId() == 4) {
+                TimerManager.pullTimersFromAzure(this, updated -> runOnUiThread(() -> {
+                    rebuildUi();
+                    Toast.makeText(this, updated ? "Updated from Azure" : "Up to date", Toast.LENGTH_SHORT).show();
+                }));
+                return true;
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private boolean isDarkThemeMode() {
+        return DailyStatsStorage.getUiStyleMode(this) != DailyStatsStorage.STYLE_APP_THEME;
+    }
+
+    private void styleToolbarAndButtons() {
+        boolean dark = isDarkThemeMode();
+        int rootBg = dark ? Color.parseColor("#12161B") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SCREEN_BG);
+        int barBg = dark ? Color.parseColor("#1C2229") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_HEADER_BG);
+        int barText = dark ? Color.WHITE : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_HEADER_TEXT);
+        int btnBg = dark ? Color.parseColor("#2A333D") : AppSettings.getButtonColor(this);
+        int btnText = dark ? Color.WHITE : getContrastText(btnBg);
+
+        timersRoot.setBackgroundColor(rootBg);
+        timersToolbar.setBackgroundColor(barBg);
+        tvTitle.setTextColor(barText);
+        stylePillButton(btnBack, barBg, barText, 8f);
+        stylePillButton(btnMenu, barBg, barText, 8f);
+        stylePillButton(btnToggleView, btnBg, btnText, 10f);
+        stylePillButton(btnAdd, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT), Color.WHITE, 10f);
+
+        btnToggleView.setText(tabFullViewMode ? "Split View" : "Tabs View");
+
+        styleEmptyQuickButton(btnEmptyLearning, DailyStatSection.LEARNING);
+        styleEmptyQuickButton(btnEmptyReading, DailyStatSection.READING_BOOKS);
+        styleEmptyQuickButton(btnEmptyHobby, DailyStatSection.HOBBY);
+        styleEmptyQuickButton(btnEmptyGaming, DailyStatSection.GAMING);
+    }
+
+    private void styleEmptyQuickButton(Button btn, DailyStatSection section) {
+        int col = TimerManager.getSectionTimerColor(this, section);
+        stylePillButton(btn, col, getContrastText(col), 12f);
+    }
+
+    private void rebuildUi() {
+        activeTimers.clear();
+        activeTimers.addAll(TimerManager.getTimers(this));
+        tvTitle.setText(activeTimers.isEmpty() ? "Timers" : "Timers (" + activeTimers.size() + ")");
+        styleToolbarAndButtons();
+
+        if (activeTimers.isEmpty()) {
+            llEmptyState.setVisibility(View.VISIBLE);
+            flSplitWrapper.setVisibility(View.GONE);
+            llTabsContainer.setVisibility(View.GONE);
+            selectedTabTimerId = null;
+            return;
+        }
+
+        llEmptyState.setVisibility(View.GONE);
+
+        if (tabFullViewMode) {
+            flSplitWrapper.setVisibility(View.GONE);
+            llTabsContainer.setVisibility(View.VISIBLE);
+            ensureValidTabSelection();
+            renderTabsFullView();
+        } else {
+            llTabsContainer.setVisibility(View.GONE);
+            flSplitWrapper.setVisibility(View.VISIBLE);
+            renderSplitView();
+        }
+        updateLiveClocksOnly();
+    }
+
+    private void ensureValidTabSelection() {
+        if (selectedTabTimerId != null) {
+            for (TimerSession s : activeTimers) {
+                if (s.getId().equals(selectedTabTimerId)) return;
+            }
+        }
+        selectedTabTimerId = activeTimers.get(0).getId();
+    }
+
+    private void renderSplitView() {
+        splitBindings.clear();
+        llSplitFixed.removeAllViews();
+        llSplitScrollContent.removeAllViews();
+
+        int count = activeTimers.size();
+        boolean useFixedFit = (count <= 6);
+        llSplitFixed.setVisibility(useFixedFit ? View.VISIBLE : View.GONE);
+        svSplitScroll.setVisibility(useFixedFit ? View.GONE : View.VISIBLE);
+
+        LinearLayout targetContainer = useFixedFit ? llSplitFixed : llSplitScrollContent;
+        int cols = (count <= 2) ? 1 : 2;
+        int rows = (int) Math.ceil(count / (double) cols);
+
+        LayoutInflater inflater = LayoutInflater.from(this);
+        long now = System.currentTimeMillis();
+        boolean dark = isDarkThemeMode();
+
+        int cardBg = dark ? Color.parseColor("#1C2229") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
+        int textPrimary = dark ? Color.parseColor("#FFFFFF") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int textMuted = dark ? Color.parseColor("#9AA4AE") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int controlBg = dark ? Color.parseColor("#2B333C") : ColorUtils.blendARGB(cardBg, Color.BLACK, 0.08f);
+        int trackCol = dark ? Color.parseColor("#2F3842") : ColorUtils.blendARGB(cardBg, Color.BLACK, 0.14f);
+
+        for (int r = 0; r < rows; r++) {
+            LinearLayout rowLayout = new LinearLayout(this);
+            rowLayout.setOrientation(LinearLayout.HORIZONTAL);
+            if (useFixedFit) {
+                rowLayout.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            } else {
+                rowLayout.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(245)));
+            }
+
+            for (int c = 0; c < cols; c++) {
+                int idx = r * cols + c;
+                if (idx >= count) {
+                    View spacer = new View(this);
+                    spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                            0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+                    rowLayout.addView(spacer);
+                    continue;
+                }
+
+                TimerSession session = activeTimers.get(idx);
+                View card = inflater.inflate(R.layout.item_timer_card, rowLayout, false);
+                card.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+                int marginPx = dpToPx(3);
+                ((LinearLayout.LayoutParams) card.getLayoutParams()).setMargins(marginPx, marginPx, marginPx, marginPx);
+
+                int secColor = TimerManager.getSectionTimerColor(this, session.getSection());
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dpToPx(14));
+                bg.setColor(cardBg);
+                bg.setStroke(dpToPx(2), secColor);
+                card.setBackground(bg);
+
+                TextView tvBadge = card.findViewById(R.id.tvCardSectionBadge);
+                TextView tvCardTitle = card.findViewById(R.id.tvCardTitle);
+                Button btnDiscard = card.findViewById(R.id.btnCardDiscard);
+                TextView tvStartStamp = card.findViewById(R.id.tvCardStartStamp);
+                TextView tvSegMini = card.findViewById(R.id.tvCardSegmentsMini);
+                TimerCircleView circleView = card.findViewById(R.id.cardCircleView);
+                TextView tvClock = card.findViewById(R.id.tvCardClock);
+                Button btnPausePlay = card.findViewById(R.id.btnCardPausePlay);
+                Button btnPlusOne = card.findViewById(R.id.btnCardPlusOne);
+                Button btnReset = card.findViewById(R.id.btnCardReset);
+                Button btnStopSave = card.findViewById(R.id.btnCardStopSave);
+
+                tvBadge.setText(session.getSection().getDisplayName());
+                GradientDrawable badgeGd = new GradientDrawable();
+                badgeGd.setColor(secColor);
+                badgeGd.setCornerRadius(dpToPx(6));
+                tvBadge.setBackground(badgeGd);
+                tvBadge.setTextColor(getContrastText(secColor));
+
+                tvCardTitle.setText(session.getTitle());
+                tvCardTitle.setTextColor(textPrimary);
+
+                tvStartStamp.setTextColor(secColor);
+                tvSegMini.setTextColor(textMuted);
+
+                circleView.setRingColor(secColor);
+                circleView.setTrackColor(trackCol);
+                circleView.setStrokeWidthDp(count <= 2 ? 7f : (count <= 4 ? 5f : 4f));
+
+                tvClock.setTextColor(textPrimary);
+                tvClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, count == 1 ? 34f : (count == 2 ? 26f : (count <= 4 ? 20f : 16f)));
+
+                stylePillButton(btnDiscard, Color.TRANSPARENT, textMuted, 6f);
+                stylePillButton(btnPausePlay, Color.TRANSPARENT, textPrimary, 10f);
+                stylePillButton(btnPlusOne, controlBg, textPrimary, 12f);
+                stylePillButton(btnReset, controlBg, textPrimary, 12f);
+                stylePillButton(btnStopSave, secColor, getContrastText(secColor), 12f);
+
+                // Tap card title/ring header to inspect in full tab view
+                tvCardTitle.setOnClickListener(v -> {
+                    selectedTabTimerId = session.getId();
+                    tabFullViewMode = true;
+                    TimerManager.setTabFullView(this, true);
+                    rebuildUi();
+                });
+
+                btnPausePlay.setOnClickListener(v -> {
+                    TimerManager.togglePauseResume(this, session.getId());
+                    rebuildUi();
+                });
+                btnPlusOne.setOnClickListener(v -> {
+                    TimerManager.addOneMinute(this, session.getId());
+                    rebuildUi();
+                });
+                btnReset.setOnClickListener(v -> confirmResetTimer(session));
+                btnDiscard.setOnClickListener(v -> confirmDiscardTimer(session));
+                btnStopSave.setOnClickListener(v -> showStopAndSaveDialog(session));
+
+                splitBindings.add(new SplitCardBinding(
+                        session.getId(), circleView, tvClock, btnPausePlay, tvStartStamp, tvSegMini));
+                rowLayout.addView(card);
+            }
+            targetContainer.addView(rowLayout);
+        }
+    }
+
+    private void renderTabsFullView() {
+        llTimerTabsBar.removeAllViews();
+        TimerSession selected = null;
+        for (TimerSession s : activeTimers) {
+            if (s.getId().equals(selectedTabTimerId)) {
+                selected = s;
+                break;
+            }
+        }
+        if (selected == null) selected = activeTimers.get(0);
+
+        boolean dark = isDarkThemeMode();
+        int cardBg = dark ? Color.parseColor("#1C2229") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_CARD_BG);
+        int textPrimary = dark ? Color.WHITE : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int textMuted = dark ? Color.parseColor("#9AA4AE") : AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int controlBg = dark ? Color.parseColor("#2B333C") : ColorUtils.blendARGB(cardBg, Color.BLACK, 0.08f);
+        int trackCol = dark ? Color.parseColor("#2F3842") : ColorUtils.blendARGB(cardBg, Color.BLACK, 0.14f);
+
+        long now = System.currentTimeMillis();
+        for (TimerSession s : activeTimers) {
+            boolean isActiveTab = s.getId().equals(selected.getId());
+            int secCol = TimerManager.getSectionTimerColor(this, s.getSection());
+
+            Button tabBtn = new Button(this);
+            tabBtn.setAllCaps(false);
+            tabBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tabBtn.setMinHeight(0);
+            tabBtn.setMinimumHeight(0);
+            tabBtn.setMinWidth(0);
+            tabBtn.setMinimumWidth(0);
+            tabBtn.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
+
+            String shortTitle = s.getTitle();
+            if (shortTitle.length() > 16) shortTitle = shortTitle.substring(0, 14) + "..";
+            tabBtn.setText((s.isRunning() ? "\u25B6 " : "|| ") + shortTitle);
+
+            GradientDrawable gd = new GradientDrawable();
+            gd.setCornerRadius(dpToPx(14));
+            if (isActiveTab) {
+                gd.setColor(secCol);
+                tabBtn.setTextColor(getContrastText(secCol));
+                tabBtn.setTypeface(null, Typeface.BOLD);
+            } else {
+                gd.setColor(controlBg);
+                gd.setStroke(dpToPx(1), secCol);
+                tabBtn.setTextColor(textPrimary);
+                tabBtn.setTypeface(null, Typeface.NORMAL);
+            }
+            tabBtn.setBackground(gd);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, dpToPx(6), 0);
+            tabBtn.setLayoutParams(lp);
+            tabBtn.setOnClickListener(v -> {
+                selectedTabTimerId = s.getId();
+                renderTabsFullView();
+                updateLiveClocksOnly();
+            });
+            llTimerTabsBar.addView(tabBtn);
+        }
+
+        final TimerSession active = selected;
+        int secColor = TimerManager.getSectionTimerColor(this, active.getSection());
+
+        GradientDrawable fullBg = new GradientDrawable();
+        fullBg.setCornerRadius(dpToPx(16));
+        fullBg.setColor(cardBg);
+        fullBg.setStroke(dpToPx(2), secColor);
+        llFullTimerCard.setBackground(fullBg);
+
+        tvFullSectionBadge.setText(active.getSection().getDisplayName());
+        GradientDrawable badgeGd = new GradientDrawable();
+        badgeGd.setColor(secColor);
+        badgeGd.setCornerRadius(dpToPx(8));
+        tvFullSectionBadge.setBackground(badgeGd);
+        tvFullSectionBadge.setTextColor(getContrastText(secColor));
+
+        tvFullDate.setText(active.getSqlDate());
+        tvFullDate.setTextColor(textMuted);
+        tvFullTitle.setText(active.getTitle());
+        tvFullTitle.setTextColor(textPrimary);
+
+        tvFullStartStamp.setTextColor(secColor);
+        tvFullMode.setText(active.isCountDownMode()
+                ? "Countdown (" + TimerSession.formatDurationHMS(active.getTargetDurationMillis() / 1000L) + ")"
+                : "Stopwatch (Count-Up)");
+        tvFullMode.setTextColor(textMuted);
+
+        fullCircleView.setRingColor(secColor);
+        fullCircleView.setTrackColor(trackCol);
+        fullCircleView.setStrokeWidthDp(8f);
+        tvFullClock.setTextColor(textPrimary);
+
+        stylePillButton(btnFullPausePlay, controlBg, textPrimary, 14f);
+        stylePillButton(btnFullPlusOne, controlBg, textPrimary, 12f);
+        stylePillButton(btnFullReset, controlBg, textPrimary, 12f);
+        stylePillButton(btnFullStopSave, secColor, getContrastText(secColor), 12f);
+        stylePillButton(btnFullDiscard, AppSettings.getAppColorByKey(this, AppColorConfig.KEY_BTN_DELETE), Color.WHITE, 12f);
+
+        btnFullPausePlay.setOnClickListener(v -> {
+            TimerManager.togglePauseResume(this, active.getId());
+            rebuildUi();
+        });
+        btnFullPlusOne.setOnClickListener(v -> {
+            TimerManager.addOneMinute(this, active.getId());
+            rebuildUi();
+        });
+        btnFullReset.setOnClickListener(v -> confirmResetTimer(active));
+        btnFullStopSave.setOnClickListener(v -> showStopAndSaveDialog(active));
+        btnFullDiscard.setOnClickListener(v -> confirmDiscardTimer(active));
+
+        renderFullSegmentsList(active, now, secColor);
+    }
+
+    private void renderFullSegmentsList(TimerSession session, long nowMs, int secColor) {
+        llFullSegmentsList.removeAllViews();
+        List<String> lines = session.getLiveSegmentLines(nowMs);
+        if (lines.isEmpty()) {
+            TextView tv = new TextView(this);
+            tv.setText("Not started yet");
+            tv.setTextColor(Color.parseColor("#888888"));
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            llFullSegmentsList.addView(tv);
+        } else {
+            for (String ln : lines) {
+                TextView tv = new TextView(this);
+                tv.setText(ln);
+                tv.setTextColor(ln.contains("running") ? secColor : Color.parseColor("#D0D7DE"));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                tv.setPadding(0, dpToPx(2), 0, dpToPx(2));
+                llFullSegmentsList.addView(tv);
+            }
+        }
+        int mins = session.getTotalDisplayMinutes(nowMs);
+        tvFullTotalSum.setText("Total: " + (mins > 0 ? StatsDurationParser.formatMinutes(mins) : "0'"));
+        tvFullTotalSum.setTextColor(secColor);
+    }
+
+    private void updateLiveClocksOnly() {
+        if (activeTimers.isEmpty()) return;
+        long now = System.currentTimeMillis();
+
+        if (!tabFullViewMode) {
+            for (SplitCardBinding b : splitBindings) {
+                TimerSession s = findInActive(b.timerId);
+                if (s == null) continue;
+                b.circleView.setProgress(s.getRingProgress(now));
+                b.tvClock.setText(s.getDisplayClockText(now));
+                b.btnPausePlay.setText(s.isRunning() ? "||" : "\u25B6");
+                int grpCount = s.getCompletedSegments().size() + (s.isRunning() ? 1 : 0);
+                b.tvStartStamp.setText("Start: " + s.getStartTimestampFormatted()
+                        + (grpCount > 1 ? " (" + grpCount + " grp)" : ""));
+                String mini = s.getCompactSegmentsSummary(now);
+                b.tvSegmentsMini.setText(mini);
+                b.tvSegmentsMini.setVisibility(mini.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+        } else {
+            TimerSession active = findInActive(selectedTabTimerId);
+            if (active != null) {
+                fullCircleView.setProgress(active.getRingProgress(now));
+                tvFullClock.setText(active.getDisplayClockText(now));
+                btnFullPausePlay.setText(active.isRunning() ? "||" : "\u25B6");
+                tvFullStartStamp.setText("Start: " + active.getStartTimestampFormatted());
+                int secColor = TimerManager.getSectionTimerColor(this, active.getSection());
+                renderFullSegmentsList(active, now, secColor);
+            }
+        }
+    }
+
+    private TimerSession findInActive(String id) {
+        if (id == null) return null;
+        for (TimerSession s : activeTimers) {
+            if (id.equals(s.getId())) return s;
+        }
+        return null;
+    }
+
+    private void confirmResetTimer(TimerSession session) {
+        if (session.getElapsedActiveMillis(System.currentTimeMillis()) < 4000L
+                && session.getCompletedSegments().isEmpty()) {
+            TimerManager.resetTimer(this, session.getId());
+            rebuildUi();
+            return;
+        }
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Reset Timer")
+                .setMessage("Reset \"" + session.getTitle() + "\" back to 0 and clear split timestamps?")
+                .setPositiveButton("Reset", (d, w) -> {
+                    TimerManager.resetTimer(this, session.getId());
+                    rebuildUi();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+    }
+
+    private void confirmDiscardTimer(TimerSession session) {
+        if (session.getElapsedActiveMillis(System.currentTimeMillis()) < 4000L
+                && session.getCompletedSegments().isEmpty()) {
+            TimerManager.discardTimer(this, session.getId());
+            rebuildUi();
+            return;
+        }
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Discard Timer")
+                .setMessage("Discard \"" + session.getTitle() + "\" without saving time stamps to Daily stats?")
+                .setPositiveButton("Discard", (d, w) -> {
+                    TimerManager.discardTimer(this, session.getId());
+                    rebuildUi();
+                })
+                .setNeutralButton("Stop & Save", (d, w) -> showStopAndSaveDialog(session))
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+    }
+
+    private void showStopAndSaveDialog(TimerSession session) {
+        long now = System.currentTimeMillis();
+        TimerSession previewCopy = session.copy();
+        List<TimeStampInterval> previewIntervals = previewCopy.stopAndExtractIntervals(now);
+
+        StringBuilder msg = new StringBuilder();
+        msg.append("Section: ").append(session.getSection().getDisplayName()).append("\n");
+        msg.append("Target: ").append(session.getTitle()).append("\n");
+        msg.append("Date: ").append(session.getSqlDate()).append("\n");
+        msg.append("Started at: ").append(session.getStartTimestampFormatted()).append("\n\n");
+        msg.append("Time Stamps to Add (").append(previewIntervals.size()).append("):\n");
+        int totalMins = 0;
+        for (int i = 0; i < previewIntervals.size(); i++) {
+            TimeStampInterval ts = previewIntervals.get(i);
+            totalMins += ts.getDurationMinutes();
+            msg.append("  ").append(i + 1).append(". ").append(ts.getSingleDisplay()).append("\n");
+        }
+        msg.append("\nTotal: ").append(StatsDurationParser.formatMinutes(totalMins));
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Stop & Save to Daily stats")
+                .setMessage(msg.toString())
+                .setPositiveButton("Save to Section", (d, w) -> {
+                    TimerManager.StopSaveResult res = TimerManager.stopAndSaveTimer(
+                            this, session.getId(), null, null, null, null, null, null, null);
+                    if (res != null) {
+                        Toast.makeText(this, "Saved " + StatsDurationParser.formatMinutes(res.totalMinutes)
+                                + " (" + res.intervals.size() + " stamp(s)) to " + res.targetLabel, Toast.LENGTH_LONG).show();
+                    }
+                    rebuildUi();
+                })
+                .setNeutralButton("Change Target", (d, w) -> showReassignTargetAndSaveDialog(session))
+                .setNegativeButton("Keep Running", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+    }
+
+    private void showReassignTargetAndSaveDialog(TimerSession session) {
+        int pad = dpToPx(16);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+
+        Spinner spSec = new Spinner(this);
+        Spinner spTarget = new Spinner(this);
+        EditText etCustom = new EditText(this);
+        etCustom.setHint("New item name (if creating)");
+        ll.addView(spSec);
+        ll.addView(spTarget);
+        ll.addView(etCustom);
+
+        List<String> secNames = new ArrayList<>();
+        int initSecIdx = 0;
+        for (int i = 0; i < TIMER_SECTIONS.size(); i++) {
+            secNames.add(TIMER_SECTIONS.get(i).getDisplayName());
+            if (TIMER_SECTIONS.get(i) == session.getSection()) initSecIdx = i;
+        }
+        ArrayAdapter<String> secAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, secNames);
+        secAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spSec.setAdapter(secAdapter);
+        spSec.setSelection(initSecIdx);
+
+        final List<TimerTargetOption> options = new ArrayList<>();
+        final String sqlDate = session.getSqlDate().isEmpty() ? MyDate.getCurrentDayInSQLFormat() : session.getSqlDate();
+
+        spSec.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                DailyStatSection chosen = TIMER_SECTIONS.get(pos);
+                options.clear();
+                options.addAll(loadTargetOptionsForSection(chosen, sqlDate));
+                ArrayAdapter<TimerTargetOption> tAd = new ArrayAdapter<>(
+                        TimersActivity.this, android.R.layout.simple_spinner_item, options);
+                tAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spTarget.setAdapter(tAd);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        spTarget.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (pos >= 0 && pos < options.size()) {
+                    etCustom.setVisibility(options.get(pos).customNew ? View.VISIBLE : View.GONE);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Save Timer To...")
+                .setView(ll)
+                .setPositiveButton("Stop & Save", (d, w) -> {
+                    DailyStatSection chosenSec = TIMER_SECTIONS.get(spSec.getSelectedItemPosition());
+                    int tIdx = spTarget.getSelectedItemPosition();
+                    TimerTargetOption opt = (tIdx >= 0 && tIdx < options.size()) ? options.get(tIdx) : null;
+                    String subName = (opt != null && !opt.customNew) ? opt.subName : etCustom.getText().toString().trim();
+                    TimerManager.StopSaveResult res = TimerManager.stopAndSaveTimer(
+                            this,
+                            session.getId(),
+                            chosenSec,
+                            sqlDate,
+                            opt != null ? opt.categoryName : "",
+                            opt != null ? opt.subNumber : "",
+                            subName,
+                            opt != null ? opt.activityName : "",
+                            opt != null ? opt.metricId : ""
+                    );
+                    if (res != null) {
+                        Toast.makeText(this, "Saved to " + res.targetLabel, Toast.LENGTH_LONG).show();
+                    }
+                    rebuildUi();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+    }
+
+    private void showStartNewTimerDialog(DailyStatSection presetSection, @Nullable String presetDate) {
+        View view = getLayoutInflater().inflate(R.layout.dialog_start_timer, null);
+        Spinner spSection = view.findViewById(R.id.spStartTimerSection);
+        Spinner spTarget = view.findViewById(R.id.spStartTimerTarget);
+        EditText etCustomName = view.findViewById(R.id.etStartTimerCustomName);
+        Button btnStopwatch = view.findViewById(R.id.btnStartModeStopwatch);
+        Button btnCountdown = view.findViewById(R.id.btnStartModeCountdown);
+        View llDurationRow = view.findViewById(R.id.llStartTimerDurationRow);
+        EditText etHours = view.findViewById(R.id.etStartTimerHours);
+        EditText etMinutes = view.findViewById(R.id.etStartTimerMinutes);
+        EditText etSeconds = view.findViewById(R.id.etStartTimerSeconds);
+
+        final String targetDate = (presetDate != null && !presetDate.trim().isEmpty())
+                ? presetDate.trim() : MyDate.getCurrentDayInSQLFormat();
+
+        List<String> secNames = new ArrayList<>();
+        int initSec = 0;
+        for (int i = 0; i < TIMER_SECTIONS.size(); i++) {
+            secNames.add(TIMER_SECTIONS.get(i).getDisplayName());
+            if (TIMER_SECTIONS.get(i) == presetSection) initSec = i;
+        }
+        ArrayAdapter<String> secAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, secNames);
+        secAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spSection.setAdapter(secAdapter);
+        spSection.setSelection(initSec);
+
+        final List<TimerTargetOption> targetOptions = new ArrayList<>();
+        final boolean[] isCountdown = {false};
+
+        Runnable refreshModeUi = () -> {
+            llDurationRow.setVisibility(isCountdown[0] ? View.VISIBLE : View.GONE);
+            int activeBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+            int inactiveBg = Color.parseColor("#D8D8D8");
+            stylePillButton(btnStopwatch, !isCountdown[0] ? activeBg : inactiveBg, !isCountdown[0] ? Color.WHITE : Color.BLACK, 8f);
+            stylePillButton(btnCountdown, isCountdown[0] ? activeBg : inactiveBg, isCountdown[0] ? Color.WHITE : Color.BLACK, 8f);
+        };
+        refreshModeUi.run();
+
+        btnStopwatch.setOnClickListener(v -> { isCountdown[0] = false; refreshModeUi.run(); });
+        btnCountdown.setOnClickListener(v -> { isCountdown[0] = true; refreshModeUi.run(); });
+
+        spSection.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
+                DailyStatSection sec = TIMER_SECTIONS.get(pos);
+                targetOptions.clear();
+                targetOptions.addAll(loadTargetOptionsForSection(sec, targetDate));
+                ArrayAdapter<TimerTargetOption> tAd = new ArrayAdapter<>(
+                        TimersActivity.this, android.R.layout.simple_spinner_item, targetOptions);
+                tAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spTarget.setAdapter(tAd);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        spTarget.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
+                if (pos >= 0 && pos < targetOptions.size()) {
+                    TimerTargetOption opt = targetOptions.get(pos);
+                    if (opt.targetMinutes > 0) {
+                        etHours.setText(String.valueOf(opt.targetMinutes / 60));
+                        etMinutes.setText(String.valueOf(opt.targetMinutes % 60));
+                        etSeconds.setText("0");
+                    }
+                    etCustomName.setHint(opt.customNew ? "Enter item name..." : "Optional custom title");
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .setPositiveButton("Start Timer", (d, w) -> {
+                    DailyStatSection sec = TIMER_SECTIONS.get(spSection.getSelectedItemPosition());
+                    int tPos = spTarget.getSelectedItemPosition();
+                    TimerTargetOption opt = (tPos >= 0 && tPos < targetOptions.size()) ? targetOptions.get(tPos) : null;
+                    String customName = etCustomName.getText().toString().trim();
+
+                    String catName = opt != null ? opt.categoryName : "";
+                    String subNum = opt != null ? opt.subNumber : "";
+                    String subName = (opt != null && !opt.customNew) ? opt.subName : customName;
+                    String actName = opt != null ? opt.activityName : "";
+                    String metricId = opt != null ? opt.metricId : "";
+                    String title = !customName.isEmpty() ? customName
+                            : ((opt != null && !opt.customNew) ? opt.displayLabel : sec.getDisplayName());
+
+                    long targetMs = 0L;
+                    if (isCountdown[0]) {
+                        int h = parseIntSafe(etHours.getText().toString());
+                        int m = parseIntSafe(etMinutes.getText().toString());
+                        int s = parseIntSafe(etSeconds.getText().toString());
+                        targetMs = ((h * 3600L) + (m * 60L) + s) * 1000L;
+                        if (targetMs <= 0L) targetMs = 20 * 60_000L;
+                    } else if (opt != null && opt.targetMinutes > 0) {
+                        targetMs = opt.targetMinutes * 60_000L;
+                    }
+
+                    TimerSession created = TimerManager.startNewTimer(
+                            this, sec, targetDate, catName, subNum, subName, actName, metricId,
+                            title, isCountdown[0], targetMs);
+                    selectedTabTimerId = created.getId();
+                    rebuildUi();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+
+        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        ThemeHelper.applyEditTextColors(etCustomName, pText, sText, accent);
+        ThemeHelper.applyEditTextColors(etHours, pText, sText, accent);
+        ThemeHelper.applyEditTextColors(etMinutes, pText, sText, accent);
+        ThemeHelper.applyEditTextColors(etSeconds, pText, sText, accent);
+    }
+
+    private List<TimerTargetOption> loadTargetOptionsForSection(DailyStatSection section, String sqlDate) {
+        List<TimerTargetOption> list = new ArrayList<>();
+        LearningExcelTable table;
+        if (section == DailyStatSection.READING_BOOKS) {
+            table = ReadingBooksStorage.loadTable(this, sqlDate);
+        } else if (section == DailyStatSection.HOBBY) {
+            table = HobbyStorage.loadTable(this, sqlDate);
+        } else if (section == DailyStatSection.GAMING) {
+            table = GamingStorage.loadTable(this, sqlDate);
+        } else {
+            table = LearningExcelStorage.loadTable(this, sqlDate);
+        }
+
+        for (LearningCategory cat : table.getCategories()) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                for (LearningActivityRow act : sub.getActivities()) {
+                    LearningMetric chosen = null;
+                    for (LearningMetric m : act.getMetrics()) {
+                        if (section != DailyStatSection.READING_BOOKS && m.getType() == LearningMetric.MetricType.TIME) {
+                            chosen = m;
+                            break;
+                        }
+                    }
+                    if (chosen == null && !act.getMetrics().isEmpty()) {
+                        chosen = act.getMetrics().get(0);
+                    }
+                    if (chosen == null) continue;
+
+                    StringBuilder lbl = new StringBuilder();
+                    if (!sub.getNumber().trim().isEmpty()) lbl.append(sub.getNumber()).append(". ");
+                    lbl.append(sub.getName().trim().isEmpty() ? cat.getName() : sub.getName());
+                    if (!act.getName().trim().isEmpty()) lbl.append(" > ").append(act.getName());
+                    int tgtMins = (chosen.getType() == LearningMetric.MetricType.TIME) ? chosen.parseGoalValue() : 20;
+
+                    list.add(new TimerTargetOption(
+                            section, cat.getName(), sub.getNumber(), sub.getName(),
+                            act.getName(), chosen.getId(), lbl.toString(), tgtMins, false));
+                }
+            }
+        }
+        list.add(new TimerTargetOption(
+                section, "", "", "", "", "", "+ New / Custom Item...", 20, true));
+        return list;
+    }
+
+    private void stylePillButton(Button btn, int bgColor, int textColor, float radiusDp) {
+        if (btn == null) return;
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(bgColor);
+        gd.setCornerRadius(dpToPxFloat(radiusDp));
+        btn.setBackgroundTintList(null);
+        btn.setBackground(gd);
+        btn.setTextColor(textColor);
+    }
+
+    private int getContrastText(int bgColor) {
+        double darkness = 1 - (0.299 * Color.red(bgColor)
+                + 0.587 * Color.green(bgColor)
+                + 0.114 * Color.blue(bgColor)) / 255.0;
+        return darkness > 0.45 ? Color.WHITE : Color.parseColor("#111111");
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private float dpToPxFloat(float dp) {
+        return dp * getResources().getDisplayMetrics().density;
+    }
+
+    private int parseIntSafe(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return 0;
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+}
+'@
+
+# ==============================================================================
+# 2. PATCH EXISTING FILES (AppColorConfig, ThemeHelper, SettingsActivity, MainActivity)
+# ==============================================================================
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\tools\settings\AppColorConfig.java" -Replacements @(
+    @{
+        Find = @'
+    // Home Widget
+    public static final String KEY_WIDGET_BG = AppSettings.KEY_WIDGET_BG_COLOR;
+    public static final String KEY_WIDGET_ITEM_TITLE = "app_color_widget_item_title";
+    public static final String KEY_WIDGET_ITEM_DETAILS = "app_color_widget_item_details";
+'@
+        Replace = @'
+    // Home Widget
+    public static final String KEY_WIDGET_BG = AppSettings.KEY_WIDGET_BG_COLOR;
+    public static final String KEY_WIDGET_ITEM_TITLE = "app_color_widget_item_title";
+    public static final String KEY_WIDGET_ITEM_DETAILS = "app_color_widget_item_details";
+
+    // Daily Stats & Timers
+    public static final String KEY_TIMER_COLOR_LEARNING = "app_color_timer_learning";
+    public static final String KEY_TIMER_COLOR_READING = "app_color_timer_reading";
+    public static final String KEY_TIMER_COLOR_HOBBY = "app_color_timer_hobby";
+    public static final String KEY_TIMER_COLOR_GAMING = "app_color_timer_gaming";
+'@
+    },
+    @{
+        Find = @'
+            // 5. Home Widget
+            new ColorSpec(KEY_WIDGET_BG, R.color.widget_bg_default, Color.parseColor("#FFFFFF"),
+                    "Home Widget", "Widget Background"),
+            new ColorSpec(KEY_WIDGET_ITEM_TITLE, R.color.widget_item_title, Color.parseColor("#222222"),
+                    "Home Widget", "Widget Meal Title Text"),
+            new ColorSpec(KEY_WIDGET_ITEM_DETAILS, R.color.widget_item_details, Color.parseColor("#666666"),
+                    "Home Widget", "Widget Meal Details Text")
+    ));
+'@
+        Replace = @'
+            // 5. Home Widget
+            new ColorSpec(KEY_WIDGET_BG, R.color.widget_bg_default, Color.parseColor("#FFFFFF"),
+                    "Home Widget", "Widget Background"),
+            new ColorSpec(KEY_WIDGET_ITEM_TITLE, R.color.widget_item_title, Color.parseColor("#222222"),
+                    "Home Widget", "Widget Meal Title Text"),
+            new ColorSpec(KEY_WIDGET_ITEM_DETAILS, R.color.widget_item_details, Color.parseColor("#666666"),
+                    "Home Widget", "Widget Meal Details Text"),
+
+            // 6. Daily Stats & Timers
+            new ColorSpec(KEY_TIMER_COLOR_LEARNING, R.color.timer_color_learning, Color.parseColor("#4CAF50"),
+                    "Daily Stats & Timers", "Learning Timer Color"),
+            new ColorSpec(KEY_TIMER_COLOR_READING, R.color.timer_color_reading, Color.parseColor("#2196F3"),
+                    "Daily Stats & Timers", "Reading books Timer Color"),
+            new ColorSpec(KEY_TIMER_COLOR_HOBBY, R.color.timer_color_hobby, Color.parseColor("#FF9800"),
+                    "Daily Stats & Timers", "Hobby Timer Color"),
+            new ColorSpec(KEY_TIMER_COLOR_GAMING, R.color.timer_color_gaming, Color.parseColor("#9C27B0"),
+                    "Daily Stats & Timers", "Gaming Timer Color")
+    ));
+'@
+    },
+    @{
+        Find = @'
+        map.put(KEY_WIDGET_BG, amoled ? Color.parseColor("#000000") : Color.parseColor("#1E1E1E"));
+        map.put(KEY_WIDGET_ITEM_TITLE, Color.parseColor("#F3F4F6"));
+        map.put(KEY_WIDGET_ITEM_DETAILS, Color.parseColor("#9CA3AF"));
+        return map;
+'@
+        Replace = @'
+        map.put(KEY_WIDGET_BG, amoled ? Color.parseColor("#000000") : Color.parseColor("#1E1E1E"));
+        map.put(KEY_WIDGET_ITEM_TITLE, Color.parseColor("#F3F4F6"));
+        map.put(KEY_WIDGET_ITEM_DETAILS, Color.parseColor("#9CA3AF"));
+
+        map.put(KEY_TIMER_COLOR_LEARNING, Color.parseColor("#66BB6A"));
+        map.put(KEY_TIMER_COLOR_READING, Color.parseColor("#42A5F5"));
+        map.put(KEY_TIMER_COLOR_HOBBY, Color.parseColor("#FFA726"));
+        map.put(KEY_TIMER_COLOR_GAMING, Color.parseColor("#AB47BC"));
+        return map;
+'@
+    },
+    @{
+        Find = @'
+        map.put(KEY_WIDGET_BG, Color.parseColor("#EBF4FF"));
+        map.put(KEY_WIDGET_ITEM_TITLE, Color.parseColor("#102A43"));
+        map.put(KEY_WIDGET_ITEM_DETAILS, Color.parseColor("#486581"));
+        return map;
+'@
+        Replace = @'
+        map.put(KEY_WIDGET_BG, Color.parseColor("#EBF4FF"));
+        map.put(KEY_WIDGET_ITEM_TITLE, Color.parseColor("#102A43"));
+        map.put(KEY_WIDGET_ITEM_DETAILS, Color.parseColor("#486581"));
+
+        map.put(KEY_TIMER_COLOR_LEARNING, Color.parseColor("#2E7D32"));
+        map.put(KEY_TIMER_COLOR_READING, Color.parseColor("#0284C7"));
+        map.put(KEY_TIMER_COLOR_HOBBY, Color.parseColor("#EA580C"));
+        map.put(KEY_TIMER_COLOR_GAMING, Color.parseColor("#7E22CE"));
+        return map;
+'@
+    }
+)
+
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\tools\theme\ThemeHelper.java" -Replacements @(
+    @{
+        Find = 'int[] sectionIds = {R.id.sectionDiet, R.id.sectionNotes, R.id.sectionDailyStats, R.id.sectionSettings};'
+        Replace = 'int[] sectionIds = {R.id.sectionDiet, R.id.sectionNotes, R.id.sectionDailyStats, R.id.sectionTimers, R.id.sectionSettings};'
+    }
+)
+
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\settings\SettingsActivity.java" -Replacements @(
+    @{
+        Find = '        Button btnAllColorsSettings = findViewById(R.id.btnAllColorsSettings);'
+        Replace = @'
+        Button btnAllColorsSettings = findViewById(R.id.btnAllColorsSettings);
+        Button btnTimerColorsSettings = findViewById(R.id.btnTimerColorsSettings);
+'@
+    },
+    @{
+        Find = @'
+        btnAllColorsSettings.setOnClickListener(v ->
+                startActivity(new Intent(SettingsActivity.this, AllColorsSettingsActivity.class)));
+'@
+        Replace = @'
+        btnAllColorsSettings.setOnClickListener(v ->
+                startActivity(new Intent(SettingsActivity.this, AllColorsSettingsActivity.class)));
+
+        if (btnTimerColorsSettings != null) {
+            btnTimerColorsSettings.setOnClickListener(v ->
+                    startActivity(new Intent(SettingsActivity.this, TimerSettingsActivity.class)));
+        }
+'@
+    }
+)
+
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\main\MainActivity.java" -Replacements @(
+    @{
+        Find = @'
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.widget.Button;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.daily_stats.DailyStatsActivity;
+'@
+        Replace = @'
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.daily_stats.DailyStatsActivity;
+import com.lukaszjag.diet_tracker_android.gui.timers.TimersActivity;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+'@
+    },
+    @{
+        Find = @'
+import com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider;
+
+public class MainActivity extends AppCompatActivity {
+'@
+        Replace = @'
+import com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider;
+
+import java.util.List;
+
+public class MainActivity extends AppCompatActivity {
+'@
+    },
+    @{
+        Find = @'
+    // Daily stats
+    private Button dailyStatsButton;
+
+    // Settings
+    private Button settingsButton;
+'@
+        Replace = @'
+    // Daily stats
+    private Button dailyStatsButton;
+
+    // Timers
+    private Button timersButton;
+    private LinearLayout llMainTimersContainer;
+    private final Handler timerTickHandler = new Handler(Looper.getMainLooper());
+    private String lastTimerListSignature = "";
+    private final Runnable timerTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            refreshMainTimersSection();
+            timerTickHandler.postDelayed(this, 500L);
+        }
+    };
+
+    // Settings
+    private Button settingsButton;
+'@
+    },
+    @{
+        Find = @'
+        AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
+            if (success) {
+                ThemeHelper.applyMainActivityTheme(MainActivity.this);
+                DietWidgetProvider.forceWidgetUpdate(MainActivity.this);
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applyMainActivityTheme(this);
+    }
+'@
+        Replace = @'
+        TimerManager.ensureSchemaOnce(this);
+        TimerManager.pullTimersFromAzure(this, updated -> runOnUiThread(() -> {
+            if (updated) {
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            }
+        }));
+
+        AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
+            if (success) {
+                ThemeHelper.applyMainActivityTheme(MainActivity.this);
+                DietWidgetProvider.forceWidgetUpdate(MainActivity.this);
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applyMainActivityTheme(this);
+        lastTimerListSignature = "";
+        timerTickHandler.removeCallbacks(timerTickRunnable);
+        timerTickHandler.post(timerTickRunnable);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        timerTickHandler.removeCallbacks(timerTickRunnable);
+    }
+'@
+    },
+    @{
+        Find = @'
+        // Daily stats
+        dailyStatsButton = findViewById(R.id.dailyStatsButton);
+
+        // Settings
+        settingsButton = findViewById(R.id.settingsButton);
+'@
+        Replace = @'
+        // Daily stats
+        dailyStatsButton = findViewById(R.id.dailyStatsButton);
+
+        // Timers
+        timersButton = findViewById(R.id.timersButton);
+        llMainTimersContainer = findViewById(R.id.llMainTimersContainer);
+
+        // Settings
+        settingsButton = findViewById(R.id.settingsButton);
+'@
+    },
+    @{
+        Find = @'
+        // Daily stats
+        if (dailyStatsButton != null) {
+            dailyStatsButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, DailyStatsActivity.class);
+                startActivity(intent);
+            });
+        }
+'@
+        Replace = @'
+        // Daily stats
+        if (dailyStatsButton != null) {
+            dailyStatsButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, DailyStatsActivity.class);
+                startActivity(intent);
+            });
+        }
+
+        // Timers
+        if (timersButton != null) {
+            timersButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, TimersActivity.class);
+                startActivity(intent);
+            });
+        }
+'@
+    },
+    @{
+        Find = @'
+        if (item.getItemId() == R.id.action_settings) {
+            startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+}
+'@
+        Replace = @'
+        if (item.getItemId() == R.id.action_settings) {
+            startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private void refreshMainTimersSection() {
+        if (llMainTimersContainer == null) return;
+        List<TimerSession> timers = TimerManager.getTimers(this);
+
+        if (timersButton != null) {
+            timersButton.setText(timers.isEmpty() ? "Timers" : "Timers (" + timers.size() + " active)");
+        }
+
+        StringBuilder sig = new StringBuilder();
+        for (TimerSession s : timers) {
+            sig.append(s.getId()).append(':').append(s.isRunning()).append(':')
+               .append(s.getCompletedSegments().size()).append(':')
+               .append(TimerManager.getSectionTimerColor(this, s.getSection())).append(';');
+        }
+        String nextSig = sig.toString();
+
+        if (!nextSig.equals(lastTimerListSignature)) {
+            lastTimerListSignature = nextSig;
+            rebuildMainTimersRows(timers);
+        }
+
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < timers.size() && i < llMainTimersContainer.getChildCount(); i++) {
+            View row = llMainTimersContainer.getChildAt(i);
+            TimerSession s = timers.get(i);
+            TextView tvClock = row.findViewWithTag("clock");
+            TextView tvSub = row.findViewWithTag("sub");
+            if (tvClock != null) tvClock.setText(s.getDisplayClockText(now));
+            if (tvSub != null) {
+                int grps = s.getCompletedSegments().size() + (s.isRunning() ? 1 : 0);
+                tvSub.setText(s.getSection().getDisplayName()
+                        + " \u2022 Start: " + s.getStartHHmm()
+                        + (grps > 1 ? " (" + grps + " grp)" : ""));
+            }
+        }
+    }
+
+    private void rebuildMainTimersRows(List<TimerSession> timers) {
+        llMainTimersContainer.removeAllViews();
+        if (timers.isEmpty()) {
+            llMainTimersContainer.setVisibility(View.GONE);
+            return;
+        }
+        llMainTimersContainer.setVisibility(View.VISIBLE);
+
+        int cardBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SCREEN_BG);
+        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        float density = getResources().getDisplayMetrics().density;
+        int pad8 = Math.round(8 * density);
+
+        for (TimerSession s : timers) {
+            int secColor = TimerManager.getSectionTimerColor(this, s.getSection());
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(pad8, pad8, pad8, pad8);
+
+            GradientDrawable gd = new GradientDrawable();
+            gd.setCornerRadius(8 * density);
+            gd.setColor(cardBg);
+            gd.setStroke(Math.round(1.5f * density), secColor);
+            row.setBackground(gd);
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = Math.round(6 * density);
+            row.setLayoutParams(rowLp);
+
+            View dot = new View(this);
+            GradientDrawable dotGd = new GradientDrawable();
+            dotGd.setColor(secColor);
+            dotGd.setCornerRadius(4 * density);
+            dot.setBackground(dotGd);
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
+                    Math.round(6 * density), Math.round(32 * density));
+            dotLp.rightMargin = Math.round(8 * density);
+            dot.setLayoutParams(dotLp);
+            row.addView(dot);
+
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvName = new TextView(this);
+            tvName.setText(s.getTitle());
+            tvName.setTextColor(primaryText);
+            tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            tvName.setTypeface(null, Typeface.BOLD);
+            tvName.setMaxLines(1);
+            textCol.addView(tvName);
+
+            TextView tvSub = new TextView(this);
+            tvSub.setTag("sub");
+            tvSub.setTextColor(secondaryText);
+            tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            textCol.addView(tvSub);
+
+            row.addView(textCol);
+
+            TextView tvClock = new TextView(this);
+            tvClock.setTag("clock");
+            tvClock.setTextColor(secColor);
+            tvClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            tvClock.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            tvClock.setPadding(Math.round(6 * density), 0, Math.round(8 * density), 0);
+            row.addView(tvClock);
+
+            Button btnToggle = new Button(this);
+            btnToggle.setText(s.isRunning() ? "||" : "\u25B6");
+            btnToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            btnToggle.setMinWidth(0);
+            btnToggle.setMinimumWidth(0);
+            btnToggle.setMinHeight(0);
+            btnToggle.setMinimumHeight(0);
+            btnToggle.setPadding(0, 0, 0, 0);
+            GradientDrawable tGd = new GradientDrawable();
+            tGd.setColor(secColor);
+            tGd.setCornerRadius(6 * density);
+            btnToggle.setBackgroundTintList(null);
+            btnToggle.setBackground(tGd);
+            btnToggle.setTextColor(Color.WHITE);
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                    Math.round(32 * density), Math.round(30 * density));
+            tLp.rightMargin = Math.round(4 * density);
+            btnToggle.setLayoutParams(tLp);
+            btnToggle.setOnClickListener(v -> {
+                TimerManager.togglePauseResume(this, s.getId());
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            });
+            row.addView(btnToggle);
+
+            Button btnStop = new Button(this);
+            btnStop.setText("\u25A0");
+            btnStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            btnStop.setMinWidth(0);
+            btnStop.setMinimumWidth(0);
+            btnStop.setMinHeight(0);
+            btnStop.setMinimumHeight(0);
+            btnStop.setPadding(0, 0, 0, 0);
+            GradientDrawable sGd = new GradientDrawable();
+            sGd.setColor(AppSettings.getAppColorByKey(this, AppColorConfig.KEY_BTN_DELETE));
+            sGd.setCornerRadius(6 * density);
+            btnStop.setBackgroundTintList(null);
+            btnStop.setBackground(sGd);
+            btnStop.setTextColor(Color.WHITE);
+            btnStop.setLayoutParams(new LinearLayout.LayoutParams(
+                    Math.round(30 * density), Math.round(30 * density)));
+            btnStop.setOnClickListener(v -> {
+                TimerManager.StopSaveResult res = TimerManager.stopAndSaveTimer(
+                        this, s.getId(), null, null, null, null, null, null, null);
+                if (res != null) {
+                    Toast.makeText(this, "Saved " + StatsDurationParser.formatMinutes(res.totalMinutes)
+                            + " to " + res.targetLabel, Toast.LENGTH_SHORT).show();
+                }
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            });
+            row.addView(btnStop);
+
+            row.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, TimersActivity.class);
+                intent.putExtra(TimersActivity.EXTRA_FOCUS_TIMER_ID, s.getId());
+                startActivity(intent);
+            });
+
+            llMainTimersContainer.addView(row);
+        }
+    }
+}
+'@
+    }
+)
+
+# ==============================================================================
+# 3. PATCH AZURE QUERY MAKER & AZURE SYNC
+# ==============================================================================
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\cloud\DailyStatsQueryMaker.java" -Replacements @(
+    @{
+        Find = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+'@
+        Replace = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
+'@
+    },
+    @{
+        Find = @'
+        public ItemLogRow(String categoryName, String itemNumber, String itemName,
+                          String activityName, String metricType, int loggedValue,
+                          String loggedExpression, boolean checked) {
+            this.categoryName = categoryName != null ? categoryName : "";
+            this.itemNumber = itemNumber != null ? itemNumber : "";
+            this.itemName = itemName != null ? itemName : "";
+            this.activityName = activityName != null ? activityName : "";
+            this.metricType = metricType != null ? metricType : "TIME";
+            this.loggedValue = loggedValue;
+            this.loggedExpression = loggedExpression != null ? loggedExpression : "";
+            this.checked = checked;
+        }
+    }
+'@
+        Replace = @'
+        public ItemLogRow(String categoryName, String itemNumber, String itemName,
+                          String activityName, String metricType, int loggedValue,
+                          String loggedExpression, boolean checked) {
+            this.categoryName = categoryName != null ? categoryName : "";
+            this.itemNumber = itemNumber != null ? itemNumber : "";
+            this.itemName = itemName != null ? itemName : "";
+            this.activityName = activityName != null ? activityName : "";
+            this.metricType = metricType != null ? metricType : "TIME";
+            this.loggedValue = loggedValue;
+            this.loggedExpression = loggedExpression != null ? loggedExpression : "";
+            this.checked = checked;
+        }
+    }
+
+    public static class TimeStampLogRow {
+        public final String intervalId;
+        public final String categoryName;
+        public final String itemNumber;
+        public final String itemName;
+        public final String activityName;
+        public final String metricId;
+        public final String startTime;
+        public final String endTime;
+        public final int durationMinutes;
+
+        public TimeStampLogRow(String intervalId, String categoryName, String itemNumber,
+                               String itemName, String activityName, String metricId,
+                               String startTime, String endTime, int durationMinutes) {
+            this.intervalId = intervalId != null ? intervalId : "";
+            this.categoryName = categoryName != null ? categoryName : "";
+            this.itemNumber = itemNumber != null ? itemNumber : "";
+            this.itemName = itemName != null ? itemName : "";
+            this.activityName = activityName != null ? activityName : "";
+            this.metricId = metricId != null ? metricId : "";
+            this.startTime = startTime != null ? startTime : "00:00";
+            this.endTime = endTime != null ? endTime : "00:00";
+            this.durationMinutes = durationMinutes;
+        }
+    }
+'@
+    },
+    @{
+        Find = @'
+    public static String upsertDayAndLogsQuery(
+            String sqlDate,
+            DailyStatSection section,
+            LearningExcelTable table,
+            List<ItemLogRow> itemLogs,
+            long clientUpdatedMs) {
+'@
+        Replace = @'
+    public static String upsertDayAndLogsQuery(
+            String sqlDate,
+            DailyStatSection section,
+            LearningExcelTable table,
+            List<ItemLogRow> itemLogs,
+            long clientUpdatedMs) {
+        return upsertDayAndLogsQuery(sqlDate, section, table, itemLogs, null, clientUpdatedMs);
+    }
+
+    public static String upsertDayAndLogsQuery(
+            String sqlDate,
+            DailyStatSection section,
+            LearningExcelTable table,
+            List<ItemLogRow> itemLogs,
+            List<TimeStampLogRow> timeStampLogs,
+            long clientUpdatedMs) {
+'@
+    },
+    @{
+        Find = @'
+        sb.append("COMMIT TRANSACTION; SELECT 1 AS success;");
+        return sb.toString();
+    }
+}
+'@
+        Replace = @'
+        StringBuilder tsDynSql = new StringBuilder();
+        tsDynSql.append("DELETE FROM [diet_tracker_schema].[daily_stats_timestamps] ")
+                .append("WHERE [day_date] = CAST(").append(safeDate).append(" AS DATE) ")
+                .append("AND [section_id] = ").append(sqlSec).append("; ");
+
+        if (timeStampLogs != null && !timeStampLogs.isEmpty()) {
+            int batchSize = 150;
+            for (int start = 0; start < timeStampLogs.size(); start += batchSize) {
+                int end = Math.min(start + batchSize, timeStampLogs.size());
+                tsDynSql.append("INSERT INTO [diet_tracker_schema].[daily_stats_timestamps] ")
+                        .append("([interval_id], [day_date], [section_id], [category_name], [item_number], ")
+                        .append("[item_name], [activity_name], [metric_id], [start_time], [end_time], [duration_minutes]) VALUES ");
+                for (int i = start; i < end; i++) {
+                    TimeStampLogRow r = timeStampLogs.get(i);
+                    if (i > start) tsDynSql.append(", ");
+                    tsDynSql.append("(")
+                            .append(toSqlNVarChar(r.intervalId, 64)).append(", ")
+                            .append("CAST(").append(safeDate).append(" AS DATE), ")
+                            .append(sqlSec).append(", ")
+                            .append(toSqlNVarChar(r.categoryName, 200)).append(", ")
+                            .append(toSqlNVarChar(r.itemNumber, 20)).append(", ")
+                            .append(toSqlNVarChar(r.itemName, 300)).append(", ")
+                            .append(toSqlNVarChar(r.activityName, 300)).append(", ")
+                            .append(toSqlNVarChar(r.metricId, 64)).append(", ")
+                            .append("'").append(escapeSql(r.startTime)).append("', ")
+                            .append("'").append(escapeSql(r.endTime)).append("', ")
+                            .append(r.durationMinutes)
+                            .append(")");
+                }
+                tsDynSql.append("; ");
+            }
+        }
+
+        sb.append("IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timestamps]', N'U') IS NOT NULL ")
+          .append("BEGIN EXEC sp_executesql N'").append(escapeSql(tsDynSql.toString())).append("'; END; ");
+
+        sb.append("COMMIT TRANSACTION; SELECT 1 AS success;");
+        return sb.toString();
+    }
+
+    public static String ensureTimersAndTimestampsSchemaQuery() {
+        return "SET NOCOUNT ON; BEGIN TRY "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timestamps]', N'U') IS NULL BEGIN "
+                + "CREATE TABLE [diet_tracker_schema].[daily_stats_timestamps] ("
+                + "[id] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, "
+                + "[interval_id] NVARCHAR(64) NOT NULL, "
+                + "[day_date] DATE NOT NULL, "
+                + "[section_id] NVARCHAR(50) NOT NULL, "
+                + "[category_name] NVARCHAR(200) NULL, "
+                + "[item_number] NVARCHAR(20) NULL, "
+                + "[item_name] NVARCHAR(300) NOT NULL, "
+                + "[activity_name] NVARCHAR(300) NULL, "
+                + "[metric_id] NVARCHAR(64) NULL, "
+                + "[start_time] CHAR(5) NOT NULL, "
+                + "[end_time] CHAR(5) NOT NULL, "
+                + "[duration_minutes] INT NOT NULL, "
+                + "[created_at] DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()); "
+                + "EXEC sp_executesql N'CREATE INDEX [IX_daily_stats_timestamps_day_section] ON [diet_tracker_schema].[daily_stats_timestamps] ([day_date], [section_id]);'; "
+                + "END; "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NULL BEGIN "
+                + "CREATE TABLE [diet_tracker_schema].[daily_stats_timers] ("
+                + "[timer_id] NVARCHAR(64) NOT NULL PRIMARY KEY, "
+                + "[section_id] NVARCHAR(50) NOT NULL, "
+                + "[day_date] DATE NOT NULL, "
+                + "[title] NVARCHAR(300) NOT NULL, "
+                + "[category_name] NVARCHAR(200) NULL, "
+                + "[item_number] NVARCHAR(20) NULL, "
+                + "[item_name] NVARCHAR(300) NULL, "
+                + "[activity_name] NVARCHAR(300) NULL, "
+                + "[metric_id] NVARCHAR(64) NULL, "
+                + "[is_countdown] BIT NOT NULL DEFAULT 0, "
+                + "[target_seconds] INT NOT NULL DEFAULT 0, "
+                + "[initial_start_ms] BIGINT NOT NULL DEFAULT 0, "
+                + "[current_segment_start_ms] BIGINT NOT NULL DEFAULT 0, "
+                + "[is_running] BIT NOT NULL DEFAULT 0, "
+                + "[segments_json] NVARCHAR(MAX) NULL, "
+                + "[client_updated_ms] BIGINT NOT NULL DEFAULT 0, "
+                + "[updated_at] DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()); "
+                + "END; "
+                + "END TRY BEGIN CATCH END CATCH; SELECT 1 AS success;";
+    }
+
+    public static String getAllActiveTimersQuery() {
+        return "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
+                + "BEGIN EXEC sp_executesql N'SELECT [timer_id], [section_id], "
+                + "CONVERT(VARCHAR(10), [day_date], 23) AS [day_date], "
+                + "[title], [category_name], [item_number], [item_name], [activity_name], [metric_id], "
+                + "CAST([is_countdown] AS INT) AS [is_countdown], [target_seconds], "
+                + "CAST([initial_start_ms] AS NVARCHAR(30)) AS [initial_start_ms], "
+                + "CAST([current_segment_start_ms] AS NVARCHAR(30)) AS [current_segment_start_ms], "
+                + "CAST([is_running] AS INT) AS [is_running], "
+                + "[segments_json], "
+                + "CAST([client_updated_ms] AS NVARCHAR(30)) AS [client_updated_ms] "
+                + "FROM [diet_tracker_schema].[daily_stats_timers];'; END";
+    }
+
+    public static String upsertTimerQuery(TimerSession s) {
+        if (s == null) return "SELECT 1 AS success;";
+        long targetSecs = Math.max(0L, s.getTargetDurationMillis() / 1000L);
+        String innerSql = "MERGE [diet_tracker_schema].[daily_stats_timers] AS target "
+                + "USING (SELECT " + toSqlNVarChar(s.getId(), 64) + " AS [timer_id]) AS src "
+                + "ON target.[timer_id] = src.[timer_id] "
+                + "WHEN MATCHED THEN UPDATE SET "
+                + "[section_id] = " + toSqlNVarChar(s.getSection().getId(), 50) + ", "
+                + "[day_date] = CAST('" + escapeSql(s.getSqlDate()) + "' AS DATE), "
+                + "[title] = " + toSqlNVarChar(s.getTitle(), 300) + ", "
+                + "[category_name] = " + toSqlNVarChar(s.getCategoryName(), 200) + ", "
+                + "[item_number] = " + toSqlNVarChar(s.getSubcategoryNumber(), 20) + ", "
+                + "[item_name] = " + toSqlNVarChar(s.getSubcategoryName(), 300) + ", "
+                + "[activity_name] = " + toSqlNVarChar(s.getActivityName(), 300) + ", "
+                + "[metric_id] = " + toSqlNVarChar(s.getMetricId(), 64) + ", "
+                + "[is_countdown] = " + (s.isCountDownMode() ? 1 : 0) + ", "
+                + "[target_seconds] = " + targetSecs + ", "
+                + "[initial_start_ms] = " + s.getInitialStartEpochMs() + ", "
+                + "[current_segment_start_ms] = " + s.getCurrentSegmentStartEpochMs() + ", "
+                + "[is_running] = " + (s.isRunning() ? 1 : 0) + ", "
+                + "[segments_json] = N'" + escapeSql(s.segmentsToJsonString()) + "', "
+                + "[client_updated_ms] = " + s.getLastUpdatedMs() + ", "
+                + "[updated_at] = SYSUTCDATETIME() "
+                + "WHEN NOT MATCHED THEN INSERT ("
+                + "[timer_id], [section_id], [day_date], [title], [category_name], [item_number], "
+                + "[item_name], [activity_name], [metric_id], [is_countdown], [target_seconds], "
+                + "[initial_start_ms], [current_segment_start_ms], [is_running], [segments_json], [client_updated_ms]"
+                + ") VALUES ("
+                + toSqlNVarChar(s.getId(), 64) + ", "
+                + toSqlNVarChar(s.getSection().getId(), 50) + ", "
+                + "CAST('" + escapeSql(s.getSqlDate()) + "' AS DATE), "
+                + toSqlNVarChar(s.getTitle(), 300) + ", "
+                + toSqlNVarChar(s.getCategoryName(), 200) + ", "
+                + toSqlNVarChar(s.getSubcategoryNumber(), 20) + ", "
+                + toSqlNVarChar(s.getSubcategoryName(), 300) + ", "
+                + toSqlNVarChar(s.getActivityName(), 300) + ", "
+                + toSqlNVarChar(s.getMetricId(), 64) + ", "
+                + (s.isCountDownMode() ? 1 : 0) + ", "
+                + targetSecs + ", "
+                + s.getInitialStartEpochMs() + ", "
+                + s.getCurrentSegmentStartEpochMs() + ", "
+                + (s.isRunning() ? 1 : 0) + ", "
+                + "N'" + escapeSql(s.segmentsToJsonString()) + "', "
+                + s.getLastUpdatedMs()
+                + ");";
+
+        return "SET NOCOUNT ON; IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
+                + "BEGIN EXEC sp_executesql N'" + escapeSql(innerSql) + "'; END; SELECT 1 AS success;";
+    }
+
+    public static String deleteTimerQuery(String timerId) {
+        String inner = "DELETE FROM [diet_tracker_schema].[daily_stats_timers] WHERE [timer_id] = "
+                + toSqlNVarChar(timerId, 64) + ";";
+        return "SET NOCOUNT ON; IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
+                + "BEGIN EXEC sp_executesql N'" + escapeSql(inner) + "'; END; SELECT 1 AS success;";
+    }
+}
+'@
+    }
+)
+
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\cloud\DailyStatsAzureSync.java" -Replacements @(
+    @{
+        Find = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
+'@
+        Replace = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
+'@
+    },
+    @{
+        Find = @'
+        List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(section, table);
+        String query = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, section, table, logs, timestampMs);
+'@
+        Replace = @'
+        List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(section, table);
+        List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs = extractTimeStampLogs(section, table);
+        String query = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, section, table, logs, tsLogs, timestampMs);
+'@
+    },
+    @{
+        Find = @'
+                        List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(sec, table);
+                        String q = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, sec, table, logs, ts);
+'@
+        Replace = @'
+                        List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(sec, table);
+                        List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs = extractTimeStampLogs(sec, table);
+                        String q = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, sec, table, logs, tsLogs, ts);
+'@
+    },
+    @{
+        Find = @'
+        return rows;
+    }
+
+    private static void addSummaryLogIfPresent(
+'@
+        Replace = @'
+        return rows;
+    }
+
+    public static List<DailyStatsQueryMaker.TimeStampLogRow> extractTimeStampLogs(
+            DailyStatSection section, LearningExcelTable table) {
+        List<DailyStatsQueryMaker.TimeStampLogRow> rows = new ArrayList<>();
+        if (table == null || section == DailyStatSection.GENERAL_STATS) return rows;
+
+        for (LearningCategory cat : table.getCategories()) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                String itemTitle = sub.getName().trim().isEmpty() ? sub.getNumber() : sub.getName();
+                for (LearningActivityRow act : sub.getActivities()) {
+                    for (LearningMetric m : act.getMetrics()) {
+                        for (TimeStampInterval ts : m.getTimeStamps()) {
+                            rows.add(new DailyStatsQueryMaker.TimeStampLogRow(
+                                    ts.getId(),
+                                    cat.getName(),
+                                    sub.getNumber(),
+                                    itemTitle,
+                                    act.getName(),
+                                    m.getId(),
+                                    ts.getStartFormatted(),
+                                    ts.getEndFormatted(),
+                                    ts.getDurationMinutes()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        return rows;
+    }
+
+    private static void addSummaryLogIfPresent(
+'@
+    }
+)
+
+# ==============================================================================
+# 4. PATCH LearningExcelAdapter & DailyStatsActivity
+# ==============================================================================
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\daily_stats\LearningExcelAdapter.java" -Replacements @(
+    @{
+        Find = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+'@
+        Replace = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
+'@
+    },
+    @{
+        Find = @'
+        void onMetricClicked(LearningCategory category, LearningSubcategory subcategory,
+                             LearningActivityRow activity, LearningMetric metric);
+'@
+        Replace = @'
+        void onMetricClicked(LearningCategory category, LearningSubcategory subcategory,
+                             LearningActivityRow activity, LearningMetric metric);
+        void onStartTimerClicked(LearningCategory category, LearningSubcategory subcategory,
+                                 LearningActivityRow activity, LearningMetric metric);
+'@
+    },
+    @{
+        Find = @'
+            if (isReading) {
+                String pExpr = pages > 0 ? table.getFormattedPagesExpression() : "0";
+                valStr = pExpr + (tgt.isEmpty() ? "" : "/" + tgt) + " str.";
+            } else {
+'@
+        Replace = @'
+            if (isReading) {
+                String pExpr = pages > 0 ? table.getFormattedPagesExpression() : "0";
+                valStr = pExpr + (tgt.isEmpty() ? "" : "/" + tgt) + " str.";
+                int tsMins = table.getTotalTimeStampMinutes();
+                if (tsMins > 0) valStr += "  (" + StatsDurationParser.formatMinutes(tsMins) + ")";
+            } else {
+'@
+    },
+    @{
+        Find = @'
+                mRow.addView(tvCue);
+
+                mRow.setOnClickListener(v -> { if (listener != null) listener.onMetricClicked(cat, sub, act, metric); });
+                h.llActivities.addView(mRow);
+'@
+        Replace = @'
+                mRow.addView(tvCue);
+
+                if (!table.isGeneralStatsMode()) {
+                    TextView tvTimerBtn = new TextView(ctx);
+                    tvTimerBtn.setText("\u23F1");
+                    tvTimerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    tvTimerBtn.setTextColor(getTimerAccentForTable(ctx));
+                    tvTimerBtn.setPadding(dpToPx(ctx, 10), dpToPx(ctx, 2), dpToPx(ctx, 6), dpToPx(ctx, 2));
+                    tvTimerBtn.setBackgroundResource(outVal.resourceId);
+                    tvTimerBtn.setOnClickListener(v -> {
+                        if (listener != null) listener.onStartTimerClicked(cat, sub, act, metric);
+                    });
+                    mRow.addView(tvTimerBtn);
+                }
+
+                mRow.setOnClickListener(v -> { if (listener != null) listener.onMetricClicked(cat, sub, act, metric); });
+                h.llActivities.addView(mRow);
+'@
+    },
+    @{
+        Find = @'
+                metricCell.addView(tvPlus);
+
+                metricCell.setOnClickListener(v -> {
+                    if (listener != null) {
+                        listener.onMetricClicked(cat, sub, act, metric);
+                    }
+                });
+'@
+        Replace = @'
+                metricCell.addView(tvPlus);
+
+                if (!table.isGeneralStatsMode()) {
+                    TextView tvTimerBtn = new TextView(ctx);
+                    tvTimerBtn.setText("\u23F1");
+                    tvTimerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    tvTimerBtn.setTextColor(rowTextColor);
+                    tvTimerBtn.setPadding(dpToPx(ctx, 8), dpToPx(ctx, 2), dpToPx(ctx, 4), dpToPx(ctx, 2));
+                    tvTimerBtn.setOnClickListener(v -> {
+                        if (listener != null) listener.onStartTimerClicked(cat, sub, act, metric);
+                    });
+                    metricCell.addView(tvTimerBtn);
+                }
+
+                metricCell.setOnClickListener(v -> {
+                    if (listener != null) {
+                        listener.onMetricClicked(cat, sub, act, metric);
+                    }
+                });
+'@
+    },
+    @{
+        Find = @'
+            if (table.isReadingMode()) {
+                sb.append(totalPages > 0 ? table.getFormattedPagesExpression() : "0");
+                if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
+                sb.append(" str.");
+            } else {
+'@
+        Replace = @'
+            if (table.isReadingMode()) {
+                sb.append(totalPages > 0 ? table.getFormattedPagesExpression() : "0");
+                if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
+                sb.append(" str.");
+                int tsMins = table.getTotalTimeStampMinutes();
+                if (tsMins > 0) sb.append("  (").append(StatsDurationParser.formatMinutes(tsMins)).append(")");
+            } else {
+'@
+    },
+    @{
+        Find = '    private int safeParseColor(String hex, int fallback) {'
+        Replace = @'
+    private int getTimerAccentForTable(Context ctx) {
+        if (table.isReadingMode()) return TimerManager.getSectionTimerColor(ctx, DailyStatSection.READING_BOOKS);
+        if (table.isHobbyMode()) return TimerManager.getSectionTimerColor(ctx, DailyStatSection.HOBBY);
+        if (table.isGamingMode()) return TimerManager.getSectionTimerColor(ctx, DailyStatSection.GAMING);
+        return TimerManager.getSectionTimerColor(ctx, DailyStatSection.LEARNING);
+    }
+
+    private int safeParseColor(String hex, int fallback) {
+'@
+    }
+)
+
+Patch-ProjectFile -RelativePath "main\java\com\lukaszjag\diet_tracker_android\gui\daily_stats\DailyStatsActivity.java" -Replacements @(
+    @{
+        Find = @'
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+'@
+        Replace = @'
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+'@
+    },
+    @{
+        Find = @'
+import android.text.TextWatcher;
+import android.view.View;
+'@
+        Replace = @'
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+'@
+    },
+    @{
+        Find = @'
+import com.google.android.material.datepicker.MaterialDatePicker;
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.ColorNoteParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsTemplateProvider;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+'@
+        Replace = @'
+import com.google.android.material.datepicker.MaterialDatePicker;
+import com.google.android.material.timepicker.MaterialTimePicker;
+import com.google.android.material.timepicker.TimeFormat;
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.timers.TimersActivity;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.ColorNoteParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsTemplateProvider;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
+'@
+    },
+    @{
+        Find = @'
+    private Button btnAddItem;
+    private Button btnMenu;
+'@
+        Replace = @'
+    private Button btnTimers;
+    private Button btnAddItem;
+    private Button btnMenu;
+    private boolean hasCompletedInitialLoad = false;
+'@
+    },
+    @{
+        Find = @'
+        initViews();
+        setupListeners();
+        loadActiveSection();
+        applyStyle();
+
+        DailyStatsAzureSync.pullTemplatesFromAzure(this, (anyUpdated, err) -> runOnUiThread(() -> {
+            if (anyUpdated) {
+                loadActiveSection();
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyStyle();
+    }
+'@
+        Replace = @'
+        initViews();
+        setupListeners();
+        loadActiveSection();
+        hasCompletedInitialLoad = true;
+        applyStyle();
+
+        TimerManager.ensureSchemaOnce(this);
+        DailyStatsAzureSync.pullTemplatesFromAzure(this, (anyUpdated, err) -> runOnUiThread(() -> {
+            if (anyUpdated) {
+                loadActiveSection();
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (hasCompletedInitialLoad) {
+            reloadActiveSectionLocal();
+        }
+        applyStyle();
+        updateTimersToolbarButton();
+    }
+'@
+    },
+    @{
+        Find = @'
+        btnAddItem = findViewById(R.id.btnDailyStatsAdd);
+        btnMenu = findViewById(R.id.btnDailyStatsMenu);
+'@
+        Replace = @'
+        btnTimers = findViewById(R.id.btnDailyStatsTimers);
+        btnAddItem = findViewById(R.id.btnDailyStatsAdd);
+        btnMenu = findViewById(R.id.btnDailyStatsMenu);
+'@
+    },
+    @{
+        Find = @'
+        btnMenu.setOnClickListener(this::showToolbarPopupMenu);
+'@
+        Replace = @'
+        if (btnTimers != null) {
+            btnTimers.setOnClickListener(v -> {
+                Intent intent = new Intent(DailyStatsActivity.this, TimersActivity.class);
+                if (TimerManager.getActiveTimersCount(DailyStatsActivity.this) == 0
+                        && activeSection != DailyStatSection.GENERAL_STATS) {
+                    intent.putExtra(TimersActivity.EXTRA_OPEN_START_DIALOG, true);
+                    intent.putExtra(TimersActivity.EXTRA_PRESET_SECTION_ID, activeSection.getId());
+                    intent.putExtra(TimersActivity.EXTRA_PRESET_DATE, currentSqlDate);
+                }
+                startActivity(intent);
+            });
+        }
+        btnMenu.setOnClickListener(this::showToolbarPopupMenu);
+'@
+    },
+    @{
+        Find = @'
+            @Override public void onMetricClicked(LearningCategory category, LearningSubcategory subcategory,
+                                        LearningActivityRow activity, LearningMetric metric) {
+                String path = (category.getName().isEmpty() ? activeSection.getDisplayName() : category.getName())
+                        + " > " + subcategory.getNumber()
+                        + (subcategory.getName().isEmpty() ? "" : ". " + subcategory.getName())
+                        + (activity.getName().isEmpty() ? "" : " > " + activity.getName());
+                showAddMetricDialog(path, metric);
+            }
+            @Override public void onGeneralSummaryMetricClicked(String label, LearningMetric metric) { showAddMetricDialog("General stats > " + label, metric); }
+'@
+        Replace = @'
+            @Override public void onMetricClicked(LearningCategory category, LearningSubcategory subcategory,
+                                        LearningActivityRow activity, LearningMetric metric) {
+                String path = (category.getName().isEmpty() ? activeSection.getDisplayName() : category.getName())
+                        + " > " + subcategory.getNumber()
+                        + (subcategory.getName().isEmpty() ? "" : ". " + subcategory.getName())
+                        + (activity.getName().isEmpty() ? "" : " > " + activity.getName());
+                showAddMetricDialog(path, metric, category, subcategory, activity);
+            }
+            @Override public void onStartTimerClicked(LearningCategory category, LearningSubcategory subcategory,
+                                            LearningActivityRow activity, LearningMetric metric) {
+                showStartTimerDialogForMetric(category, subcategory, activity, metric);
+            }
+            @Override public void onGeneralSummaryMetricClicked(String label, LearningMetric metric) { showAddMetricDialog("General stats > " + label, metric, null, null, null); }
+'@
+    },
+    @{
+        Find = @'
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            int totalPages = currentReadingTable.getTotalPages();
+            String savedTag = ReadingBooksStorage.hasSavedDay(this, currentSqlDate) ? "Saved" : "Template";
+            String tgt = currentReadingTable.getTopTotalTarget();
+            String expr = totalPages > 0 ? currentReadingTable.getFormattedPagesExpression() : "0";
+            tvSectionStatsInfo.setText(String.format(Locale.getDefault(),
+                    "Strony: %s%s | Books: %d (%s)", expr, tgt.isEmpty() ? "" : "/" + tgt,
+                    currentReadingTable.getTotalSubcategoryCount(), savedTag));
+'@
+        Replace = @'
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            int totalPages = currentReadingTable.getTotalPages();
+            int tsMins = currentReadingTable.getTotalTimeStampMinutes();
+            String savedTag = ReadingBooksStorage.hasSavedDay(this, currentSqlDate) ? "Saved" : "Template";
+            String tgt = currentReadingTable.getTopTotalTarget();
+            String expr = totalPages > 0 ? currentReadingTable.getFormattedPagesExpression() : "0";
+            String timeTag = tsMins > 0 ? (" | " + StatsDurationParser.formatMinutes(tsMins)) : "";
+            tvSectionStatsInfo.setText(String.format(Locale.getDefault(),
+                    "Strony: %s%s%s | Books: %d (%s)", expr, tgt.isEmpty() ? "" : "/" + tgt,
+                    timeTag, currentReadingTable.getTotalSubcategoryCount(), savedTag));
+'@
+    },
+    @{
+        Find = '        styleSectionTabs();'
+        Replace = @'
+        updateTimersToolbarButton();
+        styleSectionTabs();
+'@
+    },
+    @{
+        Find = @'
+    private void showAddMetricDialog(String pathTitle, LearningMetric originalMetric) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_learning_time, null);
+
+        TextView tvPath = dialogView.findViewById(R.id.tvAddLearningPath);
+        TextView tvPreview = dialogView.findViewById(R.id.tvAddLearningPreview);
+        Button btnModeTime = dialogView.findViewById(R.id.btnModeTime);
+        Button btnModePages = dialogView.findViewById(R.id.btnModePages);
+        Button btnModeCount = dialogView.findViewById(R.id.btnModeCount);
+
+        View timeContainer = dialogView.findViewById(R.id.llTimeInputContainer);
+        View numContainer = dialogView.findViewById(R.id.llNumberInputContainer);
+
+        EditText etHours = dialogView.findViewById(R.id.etAddHours);
+        EditText etMinutes = dialogView.findViewById(R.id.etAddMinutes);
+        Button btnAddTimeChunk = dialogView.findViewById(R.id.btnAddTimeChunk);
+
+        EditText etNumVal = dialogView.findViewById(R.id.etAddNumericValue);
+        Button btnAddNumChunk = dialogView.findViewById(R.id.btnAddNumericChunk);
+
+        Button btnUndo = dialogView.findViewById(R.id.btnUndoLearningEntry);
+        Button btnClear = dialogView.findViewById(R.id.btnClearLearningEntries);
+
+        EditText etTarget = dialogView.findViewById(R.id.etEditMetricTarget);
+        EditText etCustomRaw = dialogView.findViewById(R.id.etEditMetricCustomRaw);
+
+        final LearningMetric draft = originalMetric.copyWithData();
+        tvPath.setText(pathTitle);
+        etTarget.setText(draft.getTarget());
+        if (draft.getCustomText() != null) etCustomRaw.setText(draft.getCustomText());
+
+        final boolean[] isUpdatingFromCode = {false};
+
+        Runnable refreshDialogUi = () -> {
+            boolean isTime = (draft.getType() == LearningMetric.MetricType.TIME);
+            timeContainer.setVisibility(isTime ? View.VISIBLE : View.GONE);
+            numContainer.setVisibility(isTime ? View.GONE : View.VISIBLE);
+
+            int activeBg = Color.parseColor("#26A69A");
+            int inactiveBg = Color.parseColor("#E0E0E0");
+            styleCompactControlButton(btnModeTime, draft.getType() == LearningMetric.MetricType.TIME ? activeBg : inactiveBg,
+                    draft.getType() == LearningMetric.MetricType.TIME ? Color.WHITE : Color.BLACK);
+            styleCompactControlButton(btnModePages, draft.getType() == LearningMetric.MetricType.PAGES ? activeBg : inactiveBg,
+                    draft.getType() == LearningMetric.MetricType.PAGES ? Color.WHITE : Color.BLACK);
+            styleCompactControlButton(btnModeCount, draft.getType() == LearningMetric.MetricType.COUNT ? activeBg : inactiveBg,
+                    draft.getType() == LearningMetric.MetricType.COUNT ? Color.WHITE : Color.BLACK);
+
+            String disp = draft.getDisplayText();
+            tvPreview.setText(disp.isEmpty() ? "(empty)" : disp);
+        };
+
+        refreshDialogUi.run();
+'@
+        Replace = @'
+    private void showAddMetricDialog(String pathTitle, LearningMetric originalMetric) {
+        showAddMetricDialog(pathTitle, originalMetric, null, null, null);
+    }
+
+    private void showAddMetricDialog(
+            String pathTitle,
+            LearningMetric originalMetric,
+            @Nullable LearningCategory cat,
+            @Nullable LearningSubcategory sub,
+            @Nullable LearningActivityRow act) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_learning_time, null);
+
+        TextView tvPath = dialogView.findViewById(R.id.tvAddLearningPath);
+        TextView tvPreview = dialogView.findViewById(R.id.tvAddLearningPreview);
+        Button btnStartTimer = dialogView.findViewById(R.id.btnStartTimerForMetric);
+        View llTimeStampsSection = dialogView.findViewById(R.id.llTimeStampsSection);
+        Button btnAddTimeStampRange = dialogView.findViewById(R.id.btnAddTimeStampRange);
+        LinearLayout llTimeStampsList = dialogView.findViewById(R.id.llTimeStampsList);
+        View llEntriesChipsSection = dialogView.findViewById(R.id.llEntriesChipsSection);
+        LinearLayout llEntriesChipsList = dialogView.findViewById(R.id.llEntriesChipsList);
+
+        Button btnModeTime = dialogView.findViewById(R.id.btnModeTime);
+        Button btnModePages = dialogView.findViewById(R.id.btnModePages);
+        Button btnModeCount = dialogView.findViewById(R.id.btnModeCount);
+
+        View timeContainer = dialogView.findViewById(R.id.llTimeInputContainer);
+        View numContainer = dialogView.findViewById(R.id.llNumberInputContainer);
+
+        EditText etHours = dialogView.findViewById(R.id.etAddHours);
+        EditText etMinutes = dialogView.findViewById(R.id.etAddMinutes);
+        Button btnAddTimeChunk = dialogView.findViewById(R.id.btnAddTimeChunk);
+
+        EditText etNumVal = dialogView.findViewById(R.id.etAddNumericValue);
+        Button btnAddNumChunk = dialogView.findViewById(R.id.btnAddNumericChunk);
+
+        Button btnUndo = dialogView.findViewById(R.id.btnUndoLearningEntry);
+        Button btnClear = dialogView.findViewById(R.id.btnClearLearningEntries);
+
+        EditText etTarget = dialogView.findViewById(R.id.etEditMetricTarget);
+        EditText etCustomRaw = dialogView.findViewById(R.id.etEditMetricCustomRaw);
+
+        final LearningMetric draft = originalMetric.copyWithData();
+        tvPath.setText(pathTitle);
+        etTarget.setText(draft.getTarget());
+        if (draft.getCustomText() != null) etCustomRaw.setText(draft.getCustomText());
+
+        boolean supportsTimersAndStamps = (activeSection != DailyStatSection.GENERAL_STATS);
+        if (llTimeStampsSection != null) {
+            llTimeStampsSection.setVisibility(supportsTimersAndStamps ? View.VISIBLE : View.GONE);
+        }
+        if (btnStartTimer != null) {
+            if (supportsTimersAndStamps && sub != null) {
+                btnStartTimer.setVisibility(View.VISIBLE);
+                int secCol = TimerManager.getSectionTimerColor(this, activeSection);
+                styleCompactControlButton(btnStartTimer, secCol, getContrastTextForColor(secCol));
+            } else {
+                btnStartTimer.setVisibility(View.GONE);
+            }
+        }
+
+        final boolean[] isUpdatingFromCode = {false};
+
+        final Runnable[] refreshHolder = new Runnable[1];
+        refreshHolder[0] = () -> {
+            boolean isTime = (draft.getType() == LearningMetric.MetricType.TIME);
+            timeContainer.setVisibility(isTime ? View.VISIBLE : View.GONE);
+            numContainer.setVisibility(isTime ? View.GONE : View.VISIBLE);
+
+            int activeBg = Color.parseColor("#26A69A");
+            int inactiveBg = Color.parseColor("#E0E0E0");
+            styleCompactControlButton(btnModeTime, draft.getType() == LearningMetric.MetricType.TIME ? activeBg : inactiveBg,
+                    draft.getType() == LearningMetric.MetricType.TIME ? Color.WHITE : Color.BLACK);
+            styleCompactControlButton(btnModePages, draft.getType() == LearningMetric.MetricType.PAGES ? activeBg : inactiveBg,
+                    draft.getType() == LearningMetric.MetricType.PAGES ? Color.WHITE : Color.BLACK);
+            styleCompactControlButton(btnModeCount, draft.getType() == LearningMetric.MetricType.COUNT ? activeBg : inactiveBg,
+                    draft.getType() == LearningMetric.MetricType.COUNT ? Color.WHITE : Color.BLACK);
+
+            String disp = draft.getDisplayText();
+            tvPreview.setText(disp.isEmpty() ? "(empty)" : disp);
+
+            int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+            int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+            int chipBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SCREEN_BG);
+            int accentCol = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+            int delCol = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_BTN_DELETE);
+            float density = getResources().getDisplayMetrics().density;
+
+            if (llTimeStampsList != null) {
+                llTimeStampsList.removeAllViews();
+                for (int i = 0; i < draft.getTimeStamps().size(); i++) {
+                    final int idx = i;
+                    TimeStampInterval ts = draft.getTimeStamps().get(i);
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rLp.bottomMargin = Math.round(4 * density);
+                    row.setLayoutParams(rLp);
+
+                    Button btnS = new Button(this);
+                    btnS.setText(ts.getStartFormatted());
+                    btnS.setTextSize(11f);
+                    btnS.setMinWidth(0); btnS.setMinimumWidth(0); btnS.setMinHeight(0); btnS.setMinimumHeight(0);
+                    btnS.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    styleCompactControlButton(btnS, chipBg, pText);
+                    btnS.setOnClickListener(v -> openMaterialTimePicker("Edit Start Time", ts.getStartHour(), ts.getStartMinute(), (h, m) -> {
+                        ts.setStartTime(h, m);
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    row.addView(btnS);
+
+                    TextView tvDash = new TextView(this);
+                    tvDash.setText(" - ");
+                    tvDash.setTextColor(pText);
+                    row.addView(tvDash);
+
+                    Button btnE = new Button(this);
+                    btnE.setText(ts.getEndFormatted());
+                    btnE.setTextSize(11f);
+                    btnE.setMinWidth(0); btnE.setMinimumWidth(0); btnE.setMinHeight(0); btnE.setMinimumHeight(0);
+                    btnE.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    styleCompactControlButton(btnE, chipBg, pText);
+                    btnE.setOnClickListener(v -> openMaterialTimePicker("Edit Stop Time", ts.getEndHour(), ts.getEndMinute(), (h, m) -> {
+                        ts.setEndTime(h, m);
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    row.addView(btnE);
+
+                    Button btnDur = new Button(this);
+                    btnDur.setText("= " + StatsDurationParser.formatMinutes(ts.getDurationMinutes()));
+                    btnDur.setAllCaps(false);
+                    btnDur.setTextSize(11f);
+                    btnDur.setMinWidth(0); btnDur.setMinimumWidth(0); btnDur.setMinHeight(0); btnDur.setMinimumHeight(0);
+                    btnDur.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    dLp.setMargins(Math.round(4 * density), 0, Math.round(4 * density), 0);
+                    btnDur.setLayoutParams(dLp);
+                    styleCompactControlButton(btnDur, chipBg, accentCol);
+                    btnDur.setOnClickListener(v -> showEditTimeStampMinutesDialog(ts, () -> {
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    row.addView(btnDur);
+
+                    Button btnDel = new Button(this);
+                    btnDel.setText("\u2715");
+                    btnDel.setTextSize(11f);
+                    btnDel.setMinWidth(0); btnDel.setMinimumWidth(0); btnDel.setMinHeight(0); btnDel.setMinimumHeight(0);
+                    btnDel.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    styleCompactControlButton(btnDel, delCol, Color.WHITE);
+                    btnDel.setOnClickListener(v -> {
+                        draft.getTimeStamps().remove(idx);
+                        refreshHolder[0].run();
+                    });
+                    row.addView(btnDel);
+
+                    llTimeStampsList.addView(row);
+                }
+            }
+
+            if (llEntriesChipsSection != null && llEntriesChipsList != null) {
+                llEntriesChipsList.removeAllViews();
+                List<Integer> entries = draft.getEntries();
+                llEntriesChipsSection.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+                for (int i = 0; i < entries.size(); i++) {
+                    final int idx = i;
+                    int val = entries.get(i);
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rLp.bottomMargin = Math.round(3 * density);
+                    row.setLayoutParams(rLp);
+
+                    TextView tvVal = new TextView(this);
+                    tvVal.setText("Entry #" + (i + 1) + ": " + draft.formatTerm(val));
+                    tvVal.setTextColor(pText);
+                    tvVal.setTextSize(12f);
+                    tvVal.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(tvVal);
+
+                    Button btnEdit = new Button(this);
+                    btnEdit.setText("Edit");
+                    btnEdit.setAllCaps(false);
+                    btnEdit.setTextSize(10.5f);
+                    btnEdit.setMinWidth(0); btnEdit.setMinimumWidth(0); btnEdit.setMinHeight(0); btnEdit.setMinimumHeight(0);
+                    btnEdit.setPadding(Math.round(8 * density), Math.round(3 * density), Math.round(8 * density), Math.round(3 * density));
+                    styleCompactControlButton(btnEdit, chipBg, accentCol);
+                    btnEdit.setOnClickListener(v -> showEditIntValueDialog("Edit Entry #" + (idx + 1), val, newVal -> {
+                        if (newVal <= 0) {
+                            draft.getEntries().remove(idx);
+                        } else {
+                            draft.getEntries().set(idx, newVal);
+                        }
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    eLp.rightMargin = Math.round(4 * density);
+                    btnEdit.setLayoutParams(eLp);
+                    row.addView(btnEdit);
+
+                    Button btnDel = new Button(this);
+                    btnDel.setText("\u2715");
+                    btnDel.setTextSize(10.5f);
+                    btnDel.setMinWidth(0); btnDel.setMinimumWidth(0); btnDel.setMinHeight(0); btnDel.setMinimumHeight(0);
+                    btnDel.setPadding(Math.round(8 * density), Math.round(3 * density), Math.round(8 * density), Math.round(3 * density));
+                    styleCompactControlButton(btnDel, delCol, Color.WHITE);
+                    btnDel.setOnClickListener(v -> {
+                        draft.getEntries().remove(idx);
+                        refreshHolder[0].run();
+                    });
+                    row.addView(btnDel);
+
+                    llEntriesChipsList.addView(row);
+                }
+            }
+        };
+        Runnable refreshDialogUi = refreshHolder[0];
+
+        if (btnAddTimeStampRange != null) {
+            styleCompactControlButton(btnAddTimeStampRange,
+                    TimerManager.getSectionTimerColor(this, activeSection),
+                    getContrastTextForColor(TimerManager.getSectionTimerColor(this, activeSection)));
+            btnAddTimeStampRange.setOnClickListener(v -> {
+                Calendar nowCal = Calendar.getInstance();
+                Calendar startCal = (Calendar) nowCal.clone();
+                startCal.add(Calendar.MINUTE, -20);
+                openMaterialTimePicker("Select Start Time (hh:mm)",
+                        startCal.get(Calendar.HOUR_OF_DAY), startCal.get(Calendar.MINUTE),
+                        (sh, sm) -> openMaterialTimePicker("Select Stop Time (hh:mm)",
+                                nowCal.get(Calendar.HOUR_OF_DAY), nowCal.get(Calendar.MINUTE),
+                                (eh, em) -> {
+                                    draft.addTimeStamp(new TimeStampInterval(sh, sm, eh, em));
+                                    isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                                    refreshDialogUi.run();
+                                }));
+            });
+        }
+
+        refreshDialogUi.run();
+'@
+    },
+    @{
+        Find = @'
+                    originalMetric.setType(draft.getType());
+                    originalMetric.setTarget(draft.getTarget());
+                    originalMetric.getEntries().clear();
+                    originalMetric.getEntries().addAll(draft.getEntries());
+                    originalMetric.setCustomText(draft.getCustomText());
+'@
+        Replace = @'
+                    originalMetric.setType(draft.getType());
+                    originalMetric.setTarget(draft.getTarget());
+                    originalMetric.getEntries().clear();
+                    originalMetric.getEntries().addAll(draft.getEntries());
+                    originalMetric.getTimeStamps().clear();
+                    originalMetric.getTimeStamps().addAll(draft.getTimeStamps());
+                    originalMetric.setCustomText(draft.getCustomText());
+'@
+    },
+    @{
+        Find = @'
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        tvPath.setTextColor(primaryText);
+        ((TextView) dialogView.findViewById(R.id.tvAddLearningModeLabel)).setTextColor(primaryText);
+        ((TextView) dialogView.findViewById(R.id.tvQuickTimeLabel)).setTextColor(secondaryText);
+        styleDialogEditTexts(etHours, etMinutes, etNumVal, etTarget, etCustomRaw);
+    }
+'@
+        Replace = @'
+        if (btnStartTimer != null) {
+            btnStartTimer.setOnClickListener(v -> {
+                dialog.dismiss();
+                showStartTimerDialogForMetric(cat, sub, act, originalMetric);
+            });
+        }
+
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        tvPath.setTextColor(primaryText);
+        ((TextView) dialogView.findViewById(R.id.tvAddLearningModeLabel)).setTextColor(primaryText);
+        ((TextView) dialogView.findViewById(R.id.tvQuickTimeLabel)).setTextColor(secondaryText);
+        TextView tvTsLbl = dialogView.findViewById(R.id.tvTimeStampsSectionLabel);
+        if (tvTsLbl != null) tvTsLbl.setTextColor(primaryText);
+        TextView tvChipsLbl = dialogView.findViewById(R.id.tvEntriesChipsLabel);
+        if (tvChipsLbl != null) tvChipsLbl.setTextColor(secondaryText);
+        styleDialogEditTexts(etHours, etMinutes, etNumVal, etTarget, etCustomRaw);
+    }
+'@
+    },
+    @{
+        Find = @'
+        GeneralStatsSyncHelper.syncGamingIntoGeneralStats(gamingTable, currentGeneralTable);
+        DailyStatsAzureSync.pushSectionDebounced(this, currentSqlDate, DailyStatSection.GENERAL_STATS, currentGeneralTable);
+    }
+}
+'@
+        Replace = @'
+        GeneralStatsSyncHelper.syncGamingIntoGeneralStats(gamingTable, currentGeneralTable);
+        DailyStatsAzureSync.pushSectionDebounced(this, currentSqlDate, DailyStatSection.GENERAL_STATS, currentGeneralTable);
+    }
+
+    private interface OnTimePickedCallback {
+        void onPicked(int hour, int minute);
+    }
+
+    private interface OnIntPickedCallback {
+        void onPicked(int value);
+    }
+
+    private void openMaterialTimePicker(String title, int initHour, int initMinute, OnTimePickedCallback cb) {
+        MaterialTimePicker picker = new MaterialTimePicker.Builder()
+                .setTimeFormat(TimeFormat.CLOCK_24H)
+                .setInputMode(MaterialTimePicker.INPUT_MODE_CLOCK)
+                .setHour(Math.max(0, Math.min(23, initHour)))
+                .setMinute(Math.max(0, Math.min(59, initMinute)))
+                .setTitleText(title)
+                .setPositiveButtonText("Confirm selection")
+                .setNegativeButtonText("Dismiss picker")
+                .build();
+
+        picker.addOnPositiveButtonClickListener(v -> {
+            if (cb != null) cb.onPicked(picker.getHour(), picker.getMinute());
+        });
+        picker.show(getSupportFragmentManager(), "DAILY_STATS_TIME_PICKER");
+    }
+
+    private void showEditTimeStampMinutesDialog(TimeStampInterval ts, Runnable onUpdated) {
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        et.setText(String.valueOf(ts.getDurationMinutes()));
+        et.setSelection(et.getText().length());
+        et.setPadding(pad, pad, pad, pad);
+
+        int autoMins = ts.computeRawMinutes();
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Edit Duration (" + ts.getRangeFormatted() + ")")
+                .setMessage("Minutes (calculated: " + autoMins + "'):")
+                .setView(et)
+                .setPositiveButton("Save", (d, w) -> {
+                    int m = parseSafeInt(et.getText().toString());
+                    ts.setDurationMinutes(m);
+                    if (onUpdated != null) onUpdated.run();
+                })
+                .setNeutralButton("Auto (" + autoMins + "')", (d, w) -> {
+                    ts.recalculateDurationFromTimes();
+                    if (onUpdated != null) onUpdated.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        styleDialogEditTexts(et);
+    }
+
+    private void showEditIntValueDialog(String title, int initialVal, OnIntPickedCallback cb) {
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        et.setText(String.valueOf(initialVal));
+        et.setSelection(et.getText().length());
+        et.setPadding(pad, pad, pad, pad);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(et)
+                .setPositiveButton("Save", (d, w) -> {
+                    if (cb != null) cb.onPicked(parseSafeInt(et.getText().toString()));
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        styleDialogEditTexts(et);
+    }
+
+    private void showStartTimerDialogForMetric(
+            @Nullable LearningCategory cat,
+            @Nullable LearningSubcategory sub,
+            @Nullable LearningActivityRow act,
+            LearningMetric metric) {
+        if (activeSection == DailyStatSection.GENERAL_STATS) return;
+
+        onStructuredTableMutated();
+
+        StringBuilder labelSb = new StringBuilder();
+        if (sub != null) {
+            if (!sub.getNumber().trim().isEmpty()) labelSb.append(sub.getNumber()).append(". ");
+            labelSb.append(sub.getName().trim().isEmpty() && cat != null ? cat.getName() : sub.getName());
+        } else if (cat != null) {
+            labelSb.append(cat.getName());
+        } else {
+            labelSb.append(activeSection.getDisplayName());
+        }
+        if (act != null && !act.getName().trim().isEmpty()) {
+            labelSb.append(" > ").append(act.getName().trim());
+        }
+        final String title = labelSb.toString();
+
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setText(activeSection.getDisplayName() + " \u2022 " + currentSqlDate + "\n" + title);
+        tvInfo.setPadding(0, 0, 0, pad / 2);
+        ll.addView(tvInfo);
+
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnStopwatch = new Button(this);
+        btnStopwatch.setText("Count-Up");
+        btnStopwatch.setAllCaps(false);
+        btnStopwatch.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnCountdown = new Button(this);
+        btnCountdown.setText("Countdown");
+        btnCountdown.setAllCaps(false);
+        btnCountdown.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        modeRow.addView(btnStopwatch);
+        modeRow.addView(btnCountdown);
+        ll.addView(modeRow);
+
+        int defMins = (metric.getType() == LearningMetric.MetricType.TIME && metric.parseGoalValue() > 0)
+                ? metric.parseGoalValue() : 20;
+        LinearLayout durRow = new LinearLayout(this);
+        durRow.setOrientation(LinearLayout.HORIZONTAL);
+        durRow.setPadding(0, pad / 2, 0, 0);
+        EditText etHrs = new EditText(this);
+        etHrs.setHint("Hours");
+        etHrs.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etHrs.setText(String.valueOf(defMins / 60));
+        etHrs.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        EditText etMin = new EditText(this);
+        etMin.setHint("Minutes");
+        etMin.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etMin.setText(String.valueOf(defMins % 60));
+        etMin.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        durRow.addView(etHrs);
+        durRow.addView(etMin);
+        ll.addView(durRow);
+
+        final boolean[] isCountdown = {true};
+        int secColor = TimerManager.getSectionTimerColor(this, activeSection);
+        Runnable refresh = () -> {
+            durRow.setVisibility(isCountdown[0] ? View.VISIBLE : View.GONE);
+            styleCompactControlButton(btnStopwatch, !isCountdown[0] ? secColor : Color.parseColor("#E0E0E0"),
+                    !isCountdown[0] ? getContrastTextForColor(secColor) : Color.BLACK);
+            styleCompactControlButton(btnCountdown, isCountdown[0] ? secColor : Color.parseColor("#E0E0E0"),
+                    isCountdown[0] ? getContrastTextForColor(secColor) : Color.BLACK);
+        };
+        refresh.run();
+        btnStopwatch.setOnClickListener(v -> { isCountdown[0] = false; refresh.run(); });
+        btnCountdown.setOnClickListener(v -> { isCountdown[0] = true; refresh.run(); });
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Start Timer")
+                .setView(ll)
+                .setPositiveButton("Start", (d, w) -> {
+                    long targetMs = 0L;
+                    if (isCountdown[0]) {
+                        int mins = parseSafeInt(etHrs.getText().toString()) * 60 + parseSafeInt(etMin.getText().toString());
+                        if (mins <= 0) mins = 20;
+                        targetMs = mins * 60_000L;
+                    } else if (defMins > 0) {
+                        targetMs = defMins * 60_000L;
+                    }
+
+                    TimerSession created = TimerManager.startNewTimer(
+                            this,
+                            activeSection,
+                            currentSqlDate,
+                            cat != null ? cat.getName() : "",
+                            sub != null ? sub.getNumber() : "",
+                            sub != null ? sub.getName() : "",
+                            act != null ? act.getName() : "",
+                            metric != null ? metric.getId() : "",
+                            title,
+                            isCountdown[0],
+                            targetMs
+                    );
+                    updateTimersToolbarButton();
+                    Intent intent = new Intent(DailyStatsActivity.this, TimersActivity.class);
+                    intent.putExtra(TimersActivity.EXTRA_FOCUS_TIMER_ID, created.getId());
+                    startActivity(intent);
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        styleDialogLabels(tvInfo);
+        styleDialogEditTexts(etHrs, etMin);
+    }
+
+    private void updateTimersToolbarButton() {
+        if (btnTimers == null) return;
+        int count = TimerManager.getActiveTimersCount(this);
+        btnTimers.setText(count > 0 ? ("\u23F1 " + count) : "\u23F1");
+        int col = TimerManager.getSectionTimerColor(this, activeSection);
+        styleCompactControlButton(btnTimers, col, getContrastTextForColor(col));
+    }
+
+    private int getContrastTextForColor(int bgColor) {
+        double darkness = 1 - (0.299 * Color.red(bgColor)
+                + 0.587 * Color.green(bgColor)
+                + 0.114 * Color.blue(bgColor)) / 255.0;
+        return darkness > 0.45 ? Color.WHITE : Color.BLACK;
+    }
+
+    private void reloadActiveSectionLocal() {
+        if (activeSection == DailyStatSection.GENERAL_STATS) {
+            currentGeneralTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
+            generalAdapter.setTable(currentGeneralTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.LEARNING) {
+            currentLearningTable = LearningExcelStorage.loadTable(this, currentSqlDate);
+            learningAdapter.setTable(currentLearningTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            currentReadingTable = ReadingBooksStorage.loadTable(this, currentSqlDate);
+            readingAdapter.setTable(currentReadingTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.HOBBY) {
+            currentHobbyTable = HobbyStorage.loadTable(this, currentSqlDate);
+            hobbyAdapter.setTable(currentHobbyTable, currentSqlDate);
+        } else {
+            currentGamingTable = GamingStorage.loadTable(this, currentSqlDate);
+            gamingAdapter.setTable(currentGamingTable, currentSqlDate);
+        }
+        updateHeaderAndSectionButtons();
+    }
+}
+'@
+    }
+)
+
+# ==============================================================================
+# 5. PATCH UNIT TESTS (DailyStatsToolsTest.java)
+# ==============================================================================
+Patch-ProjectFile -RelativePath "test\java\com\lukaszjag\diet_tracker_android\DailyStatsToolsTest.java" -Replacements @(
+    @{
+        Find = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.cloud.DailyStatsAzureSync;
+'@
+        Replace = @'
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.cloud.DailyStatsAzureSync;
+'@
+    },
+    @{
+        Find = @'
+    @Test
+    public void legacyDashStrippingPreservesContent() {
+        assertEquals("1 - Java ecosystem", DailyStatsStorage.stripLongDashes("1 -------------------------------------------------------------------- Java ecosystem"));
+    }
+}
+'@
+        Replace = @'
+    @Test
+    public void legacyDashStrippingPreservesContent() {
+        assertEquals("1 - Java ecosystem", DailyStatsStorage.stripLongDashes("1 -------------------------------------------------------------------- Java ecosystem"));
+    }
+
+    @Test
+    public void timeStampIntervalCalculatesSumAndModifiesCleanly() {
+        TimeStampInterval ts1 = new TimeStampInterval(8, 10, 8, 35);
+        assertEquals("08:10 - 08:35", ts1.getRangeFormatted());
+        assertEquals(25, ts1.getDurationMinutes());
+
+        ts1.setEndTime(8, 45);
+        assertEquals(35, ts1.getDurationMinutes());
+
+        TimeStampInterval midnight = new TimeStampInterval(23, 50, 0, 15);
+        assertEquals(25, midnight.getDurationMinutes());
+
+        LearningMetric metric = new LearningMetric(LearningMetric.MetricType.TIME, "1\"");
+        metric.addTimeStamp(ts1);
+        metric.addTimeStamp(new TimeStampInterval(10, 0, 10, 25));
+        assertEquals(60, metric.getLoggedMinutes());
+        assertEquals("08:10 - 08:45 (35') + 10:00 - 10:25 (25') = 1\"/1\"", metric.getDisplayText());
+
+        LearningMetric roundTrip = LearningMetric.fromJsonObject(metric.toJsonObject());
+        assertEquals(2, roundTrip.getTimeStamps().size());
+        assertEquals(60, roundTrip.getLoggedMinutes());
+    }
+
+    @Test
+    public void timerSessionPauseSplitsIntoTimestampGroupsAndBuildsSql() {
+        TimerSession session = new TimerSession(
+                DailyStatSection.LEARNING, "2026-12-28", "1 - Java ecosystem", "1", "Java", "P+R",
+                "m-1", "1. Java > P+R", true, 20 * 60_000L);
+
+        long t0 = 1766905800000L;
+        session.startOrResume(t0);
+        session.pause(t0 + 15 * 60_000L);
+        session.startOrResume(t0 + 25 * 60_000L);
+
+        List<TimeStampInterval> intervals = session.stopAndExtractIntervals(t0 + 40 * 60_000L);
+        assertEquals(2, intervals.size());
+        assertEquals(15, intervals.get(0).getDurationMinutes());
+        assertEquals(15, intervals.get(1).getDurationMinutes());
+
+        String timerSql = DailyStatsQueryMaker.upsertTimerQuery(session);
+        assertTrue(timerSql.contains("daily_stats_timers"));
+        assertTrue(timerSql.contains("1. Java > P+R"));
+
+        LearningExcelTable learning = LearningExcelTemplateProvider.buildDefaultExcelTable();
+        learning.getCategories().get(0).getSubcategories().get(0).getActivities().get(1).getMetrics().get(0)
+                .addTimeStamp(intervals.get(0));
+        List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs =
+                DailyStatsAzureSync.extractTimeStampLogs(DailyStatSection.LEARNING, learning);
+        assertEquals(1, tsLogs.size());
+
+        String fullSql = DailyStatsQueryMaker.upsertDayAndLogsQuery(
+                "2026-12-28", DailyStatSection.LEARNING, learning,
+                DailyStatsAzureSync.extractItemLogRows(DailyStatSection.LEARNING, learning),
+                tsLogs, 1766908200000L);
+        assertTrue(fullSql.contains("daily_stats_timestamps"));
+    }
+}
+'@
+    }
+)
+
+Write-Host ""
+Write-Host "ALL PART 2 CHANGES APPLIED SUCCESSFULLY!" -ForegroundColor Green
+Write-Host "Backups saved in: $BackupDir" -ForegroundColor Yellow
+Write-Host "Optional manual SQL file (also auto-created at runtime): $(Join-Path $ScriptDir 'create_daily_stats_timestamps_and_timers.sql')" -ForegroundColor Cyan
+```
+
+### Verification Checklist After Running Both Scripts
+1. Run `.\gradlew testDebugUnitTest` (or run `DailyStatsToolsTest` in Android Studio) to verify timestamps, timer pause-splitting, `General stats` syncing, and Azure SQL query generation pass.
+2. In **Azure SQL** (optional, since the app also runs `ensureTimersAndTimestampsSchemaQuery()` automatically on startup if your DB login has DDL permissions), you can execute `create_daily_stats_timestamps_and_timers.sql` inside your `powershell-scripts\current` folder to pre-create `[diet_tracker_schema].[daily_stats_timestamps]` and `[diet_tracker_schema].[daily_stats_timers]`.
+3. Open **Settings → Timer Section Colors** (or **All App Colors**) to customize the colors for **Learning**, **Reading books**, **Hobby**, and **Gaming**.

@@ -1,0 +1,88 @@
+Almost! Every single file block and patch in your script is now cleanly joined and valid, **except for one missing helper at the very top**:
+
+### The Only Thing Missing
+At the top of your script, you have `function Write-ProjectFile { ... }`, **but `function Backup-ProjectFile` and `function Patch-ProjectFile` are missing** (even though sections 2–5 call `Patch-ProjectFile` on 8 files).
+
+If you run it as-is, sections 1 and 4 (`Write-ProjectFile`) will succeed, and then it will stop at `AppColorConfig.java` with:
+`The term 'Patch-ProjectFile' is not recognized...`
+
+---
+
+### Exact Fix (Replace Lines 18–39 at the Top of Your Script)
+
+Find lines 18–39 in your script (everything from `function Write-ProjectFile {` through its closing `}`) and replace that block with this:
+
+```powershell
+function Backup-ProjectFile {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    if (Test-Path $fullPath) {
+        $backupTarget = Join-Path $BackupDir $RelativePath
+        $backupParent = Split-Path -Parent $backupTarget
+        if (-not (Test-Path $backupParent)) {
+            New-Item -ItemType Directory -Path $backupParent -Force | Out-Null
+        }
+        Copy-Item -Path $fullPath -Destination $backupTarget -Force
+    }
+}
+
+function Write-ProjectFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativePath,
+        [Parameter(Mandatory = $true)][string]$Content,
+        [string]$BaseRoot = $SrcRoot
+    )
+    $fullPath = Join-Path $BaseRoot $RelativePath
+    $dir = Split-Path -Parent $fullPath
+    if (-not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    if ($BaseRoot -eq $SrcRoot) {
+        Backup-ProjectFile -RelativePath $RelativePath
+    }
+    $normalized = $Content.Replace("`r`n", "`n").Replace("`n", "`r`n")
+    [System.IO.File]::WriteAllText($fullPath, $normalized, $Utf8NoBom)
+    Write-Host "[OK] $RelativePath" -ForegroundColor Green
+}
+
+function Patch-ProjectFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativePath,
+        [Parameter(Mandatory = $true)][array]$Replacements
+    )
+    $fullPath = Join-Path $SrcRoot $RelativePath
+    if (-not (Test-Path $fullPath)) {
+        throw "File to patch not found: $fullPath"
+    }
+    Backup-ProjectFile -RelativePath $RelativePath
+    $text = [System.IO.File]::ReadAllText($fullPath, $Utf8NoBom)
+    $usesCrlf = $text.Contains("`r`n")
+    $work = $text.Replace("`r`n", "`n")
+
+    for ($i = 0; $i -lt $Replacements.Count; $i++) {
+        $find = $Replacements[$i].Find.Replace("`r`n", "`n")
+        $replace = $Replacements[$i].Replace.Replace("`r`n", "`n")
+        if (-not $work.Contains($find)) {
+            throw "Patch #$i failed for $RelativePath. Anchor not found:`n$find"
+        }
+        $work = $work.Replace($find, $replace)
+    }
+
+    if ($usesCrlf) {
+        $work = $work.Replace("`n", "`r`n")
+    }
+    [System.IO.File]::WriteAllText($fullPath, $work, $Utf8NoBom)
+    Write-Host "[PATCH] $RelativePath" -ForegroundColor Cyan
+}
+```
+
+### Verification Everything Else Is Ready
+Once you put that block in place:
+1. Run this syntax check in PowerShell (should return nothing / zero errors):
+   ```powershell
+   $t = $null; $e = $null
+   [System.Management.Automation.Language.Parser]::ParseFile(".\your_script.ps1", [ref]$t, [ref]$e) | Out-Null
+   $e
+   ```
+2. Run your `.ps1` script — it will back up every modified file, write all new/updated XMLs and Java classes, patch all 8 existing Java files (including `DailyStatsToolsTest.java`), and create `create_daily_stats_timestamps_and_timers.sql` alongside the script.
+3. Run `.\gradlew testDebugUnitTest` (or build in Android Studio) to confirm compilation and unit tests pass.

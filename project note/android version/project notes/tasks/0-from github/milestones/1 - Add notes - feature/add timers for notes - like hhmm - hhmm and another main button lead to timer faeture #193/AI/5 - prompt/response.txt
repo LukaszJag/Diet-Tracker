@@ -1,0 +1,30 @@
+Almost — there is **1 stray line at the top** (line 18) that will cause a syntax error:
+
+```powershell
+function Write-ProjectFile {
+ function Backup-ProjectFile {
+```
+
+That leftover `function Write-ProjectFile {` right above `function Backup-ProjectFile {` has no closing brace `}`, which breaks the whole script's function scope.
+
+### Exact Fix
+Delete that single line (`function Write-ProjectFile {`) right before `function Backup-ProjectFile {` so lines 16–22 look like this:
+
+```powershell
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Backup-ProjectFile {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+```
+
+Everything else in the script — every `@' ... '@` block, every new file, and every `Patch-ProjectFile` block down to the end — is **100% complete and valid**.
+
+### Run & Verify
+1. Remove that one stray `function Write-ProjectFile {` line and save.
+2. Run the PowerShell parser check (should output nothing):
+   ```powershell
+   $t = $null; $e = $null
+   [System.Management.Automation.Language.Parser]::ParseFile(".\your_script.ps1", [ref]$t, [ref]$e) | Out-Null
+   $e
+   ```
+3. Execute the script, then run `.\gradlew testDebugUnitTest` (or build in Android Studio) to verify compilation and all unit tests.

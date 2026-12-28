@@ -1,0 +1,57 @@
+I want to add time stamps to my daily stats for this sections:
+
+    Learning
+    Reading books
+    Hobby
+    Gaming
+
+
+
+
+like this: hh:mm - hh:mm and sum of time from start to stop
+and be able to modify value after add data
+
+data picker should look like this:
+
+    image.png
+
+also add timer section to main windows under button in UI 
+timers should be able to start from daily stats
+
+
+
+
+
+if there are many timers running in the same time split view to fit all of them but add button to set view every timer on other tab and in full view 
+
+timer can be pause so time stemps will split to two groups
+
+when timer stop time stamps will be add to section
+
+add to setting color for every timer sections:
+
+    Learning
+    Reading books
+    Hobby
+    Gaming
+
+example - but add start time stamp:
+
+image 2.png
+
+
+
+handle of this in code GUI and UI and my azure database
+
+
+
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current
+
+and root of project is here
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\app\src
+
+and this script will handle change in code and add all code changes to project by this one script
+
+
+
+
