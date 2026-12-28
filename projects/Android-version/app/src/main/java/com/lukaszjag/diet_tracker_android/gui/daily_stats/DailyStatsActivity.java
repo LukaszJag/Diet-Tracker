@@ -3,6 +3,7 @@ package com.lukaszjag.diet_tracker_android.gui.daily_stats;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -11,6 +12,7 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -33,13 +35,19 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.datepicker.MaterialDatePicker;
+import com.google.android.material.timepicker.MaterialTimePicker;
+import com.google.android.material.timepicker.TimeFormat;
 import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.timers.TimersActivity;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.ColorNoteParser;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsTemplateProvider;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsSyncHelper;
@@ -82,8 +90,10 @@ public class DailyStatsActivity extends AppCompatActivity {
 
     private Button btnBack;
     private TextView tvToolbarTitle;
+    private Button btnTimers;
     private Button btnAddItem;
     private Button btnMenu;
+    private boolean hasCompletedInitialLoad = false;
 
     private Button btnPrevDay;
     private TextView tvDateDisplay;
@@ -137,8 +147,10 @@ public class DailyStatsActivity extends AppCompatActivity {
         initViews();
         setupListeners();
         loadActiveSection();
+        hasCompletedInitialLoad = true;
         applyStyle();
 
+        TimerManager.ensureSchemaOnce(this);
         DailyStatsAzureSync.pullTemplatesFromAzure(this, (anyUpdated, err) -> runOnUiThread(() -> {
             if (anyUpdated) {
                 loadActiveSection();
@@ -149,7 +161,11 @@ public class DailyStatsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (hasCompletedInitialLoad) {
+            reloadActiveSectionLocal();
+        }
         applyStyle();
+        updateTimersToolbarButton();
     }
 
     @Override
@@ -187,6 +203,7 @@ public class DailyStatsActivity extends AppCompatActivity {
 
         btnBack = findViewById(R.id.btnDailyStatsBack);
         tvToolbarTitle = findViewById(R.id.tvDailyStatsTitle);
+        btnTimers = findViewById(R.id.btnDailyStatsTimers);
         btnAddItem = findViewById(R.id.btnDailyStatsAdd);
         btnMenu = findViewById(R.id.btnDailyStatsMenu);
 
@@ -227,6 +244,18 @@ public class DailyStatsActivity extends AppCompatActivity {
             else if (activeSection == DailyStatSection.HOBBY) showHobbyAddChooserDialog();
             else showStructuredAddChooserDialog();
         });
+        if (btnTimers != null) {
+            btnTimers.setOnClickListener(v -> {
+                Intent intent = new Intent(DailyStatsActivity.this, TimersActivity.class);
+                if (TimerManager.getActiveTimersCount(DailyStatsActivity.this) == 0
+                        && activeSection != DailyStatSection.GENERAL_STATS) {
+                    intent.putExtra(TimersActivity.EXTRA_OPEN_START_DIALOG, true);
+                    intent.putExtra(TimersActivity.EXTRA_PRESET_SECTION_ID, activeSection.getId());
+                    intent.putExtra(TimersActivity.EXTRA_PRESET_DATE, currentSqlDate);
+                }
+                startActivity(intent);
+            });
+        }
         btnMenu.setOnClickListener(this::showToolbarPopupMenu);
 
         btnPrevDay.setOnClickListener(v -> shiftDate(-1));
@@ -264,9 +293,13 @@ public class DailyStatsActivity extends AppCompatActivity {
                         + " > " + subcategory.getNumber()
                         + (subcategory.getName().isEmpty() ? "" : ". " + subcategory.getName())
                         + (activity.getName().isEmpty() ? "" : " > " + activity.getName());
-                showAddMetricDialog(path, metric);
+                showAddMetricDialog(path, metric, category, subcategory, activity);
             }
-            @Override public void onGeneralSummaryMetricClicked(String label, LearningMetric metric) { showAddMetricDialog("General stats > " + label, metric); }
+            @Override public void onStartTimerClicked(LearningCategory category, LearningSubcategory subcategory,
+                                            LearningActivityRow activity, LearningMetric metric) {
+                showStartTimerDialogForMetric(category, subcategory, activity, metric);
+            }
+            @Override public void onGeneralSummaryMetricClicked(String label, LearningMetric metric) { showAddMetricDialog("General stats > " + label, metric, null, null, null); }
             @Override public void onGeneralSummaryLabelsEditClicked() { showEditGeneralSummaryLabelsDialog(); }
             @Override public void onGeneralNaukaGranieEditClicked() { showEditNaukaGranieLabelsDialog(); }
             @Override public void onGeneralNaukaSectionLabelEditClicked() { showEditNaukaSectionLabelDialog(); }
@@ -499,12 +532,14 @@ public class DailyStatsActivity extends AppCompatActivity {
             btnQuickAction.setText(areAllCategoriesCollapsed(currentLearningTable) ? "Expand All" : "Collapse All");
         } else if (activeSection == DailyStatSection.READING_BOOKS) {
             int totalPages = currentReadingTable.getTotalPages();
+            int tsMins = currentReadingTable.getTotalTimeStampMinutes();
             String savedTag = ReadingBooksStorage.hasSavedDay(this, currentSqlDate) ? "Saved" : "Template";
             String tgt = currentReadingTable.getTopTotalTarget();
             String expr = totalPages > 0 ? currentReadingTable.getFormattedPagesExpression() : "0";
+            String timeTag = tsMins > 0 ? (" | " + StatsDurationParser.formatMinutes(tsMins)) : "";
             tvSectionStatsInfo.setText(String.format(Locale.getDefault(),
-                    "Strony: %s%s | Books: %d (%s)", expr, tgt.isEmpty() ? "" : "/" + tgt,
-                    currentReadingTable.getTotalSubcategoryCount(), savedTag));
+                    "Strony: %s%s%s | Books: %d (%s)", expr, tgt.isEmpty() ? "" : "/" + tgt,
+                    timeTag, currentReadingTable.getTotalSubcategoryCount(), savedTag));
             btnSecondaryAction.setVisibility(View.GONE);
             btnQuickAction.setText("+ Add Book");
         } else if (activeSection == DailyStatSection.HOBBY) {
@@ -528,6 +563,7 @@ public class DailyStatsActivity extends AppCompatActivity {
             btnSecondaryAction.setVisibility(View.GONE);
             btnQuickAction.setText("+ Add Game");
         }
+        updateTimersToolbarButton();
         styleSectionTabs();
     }
 
@@ -621,6 +657,7 @@ public class DailyStatsActivity extends AppCompatActivity {
             styleCompactControlButton(btnQuickAction, btnColor, btnTextColor);
         }
 
+        updateTimersToolbarButton();
         styleSectionTabs();
     }
 
@@ -1319,10 +1356,26 @@ public class DailyStatsActivity extends AppCompatActivity {
     // =========================================================================
 
     private void showAddMetricDialog(String pathTitle, LearningMetric originalMetric) {
+        showAddMetricDialog(pathTitle, originalMetric, null, null, null);
+    }
+
+    private void showAddMetricDialog(
+            String pathTitle,
+            LearningMetric originalMetric,
+            @Nullable LearningCategory cat,
+            @Nullable LearningSubcategory sub,
+            @Nullable LearningActivityRow act) {
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_learning_time, null);
 
         TextView tvPath = dialogView.findViewById(R.id.tvAddLearningPath);
         TextView tvPreview = dialogView.findViewById(R.id.tvAddLearningPreview);
+        Button btnStartTimer = dialogView.findViewById(R.id.btnStartTimerForMetric);
+        View llTimeStampsSection = dialogView.findViewById(R.id.llTimeStampsSection);
+        Button btnAddTimeStampRange = dialogView.findViewById(R.id.btnAddTimeStampRange);
+        LinearLayout llTimeStampsList = dialogView.findViewById(R.id.llTimeStampsList);
+        View llEntriesChipsSection = dialogView.findViewById(R.id.llEntriesChipsSection);
+        LinearLayout llEntriesChipsList = dialogView.findViewById(R.id.llEntriesChipsList);
+
         Button btnModeTime = dialogView.findViewById(R.id.btnModeTime);
         Button btnModePages = dialogView.findViewById(R.id.btnModePages);
         Button btnModeCount = dialogView.findViewById(R.id.btnModeCount);
@@ -1348,9 +1401,24 @@ public class DailyStatsActivity extends AppCompatActivity {
         etTarget.setText(draft.getTarget());
         if (draft.getCustomText() != null) etCustomRaw.setText(draft.getCustomText());
 
+        boolean supportsTimersAndStamps = (activeSection != DailyStatSection.GENERAL_STATS);
+        if (llTimeStampsSection != null) {
+            llTimeStampsSection.setVisibility(supportsTimersAndStamps ? View.VISIBLE : View.GONE);
+        }
+        if (btnStartTimer != null) {
+            if (supportsTimersAndStamps && sub != null) {
+                btnStartTimer.setVisibility(View.VISIBLE);
+                int secCol = TimerManager.getSectionTimerColor(this, activeSection);
+                styleCompactControlButton(btnStartTimer, secCol, getContrastTextForColor(secCol));
+            } else {
+                btnStartTimer.setVisibility(View.GONE);
+            }
+        }
+
         final boolean[] isUpdatingFromCode = {false};
 
-        Runnable refreshDialogUi = () -> {
+        final Runnable[] refreshHolder = new Runnable[1];
+        refreshHolder[0] = () -> {
             boolean isTime = (draft.getType() == LearningMetric.MetricType.TIME);
             timeContainer.setVisibility(isTime ? View.VISIBLE : View.GONE);
             numContainer.setVisibility(isTime ? View.GONE : View.VISIBLE);
@@ -1366,7 +1434,175 @@ public class DailyStatsActivity extends AppCompatActivity {
 
             String disp = draft.getDisplayText();
             tvPreview.setText(disp.isEmpty() ? "(empty)" : disp);
+
+            int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+            int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+            int chipBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SCREEN_BG);
+            int accentCol = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+            int delCol = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_BTN_DELETE);
+            float density = getResources().getDisplayMetrics().density;
+
+            if (llTimeStampsList != null) {
+                llTimeStampsList.removeAllViews();
+                for (int i = 0; i < draft.getTimeStamps().size(); i++) {
+                    final int idx = i;
+                    TimeStampInterval ts = draft.getTimeStamps().get(i);
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rLp.bottomMargin = Math.round(4 * density);
+                    row.setLayoutParams(rLp);
+
+                    Button btnS = new Button(this);
+                    btnS.setText(ts.getStartFormatted());
+                    btnS.setTextSize(11f);
+                    btnS.setMinWidth(0); btnS.setMinimumWidth(0); btnS.setMinHeight(0); btnS.setMinimumHeight(0);
+                    btnS.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    styleCompactControlButton(btnS, chipBg, pText);
+                    btnS.setOnClickListener(v -> openMaterialTimePicker("Edit Start Time", ts.getStartHour(), ts.getStartMinute(), (h, m) -> {
+                        ts.setStartTime(h, m);
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    row.addView(btnS);
+
+                    TextView tvDash = new TextView(this);
+                    tvDash.setText(" - ");
+                    tvDash.setTextColor(pText);
+                    row.addView(tvDash);
+
+                    Button btnE = new Button(this);
+                    btnE.setText(ts.getEndFormatted());
+                    btnE.setTextSize(11f);
+                    btnE.setMinWidth(0); btnE.setMinimumWidth(0); btnE.setMinHeight(0); btnE.setMinimumHeight(0);
+                    btnE.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    styleCompactControlButton(btnE, chipBg, pText);
+                    btnE.setOnClickListener(v -> openMaterialTimePicker("Edit Stop Time", ts.getEndHour(), ts.getEndMinute(), (h, m) -> {
+                        ts.setEndTime(h, m);
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    row.addView(btnE);
+
+                    Button btnDur = new Button(this);
+                    btnDur.setText("= " + StatsDurationParser.formatMinutes(ts.getDurationMinutes()));
+                    btnDur.setAllCaps(false);
+                    btnDur.setTextSize(11f);
+                    btnDur.setMinWidth(0); btnDur.setMinimumWidth(0); btnDur.setMinHeight(0); btnDur.setMinimumHeight(0);
+                    btnDur.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    dLp.setMargins(Math.round(4 * density), 0, Math.round(4 * density), 0);
+                    btnDur.setLayoutParams(dLp);
+                    styleCompactControlButton(btnDur, chipBg, accentCol);
+                    btnDur.setOnClickListener(v -> showEditTimeStampMinutesDialog(ts, () -> {
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    row.addView(btnDur);
+
+                    Button btnDel = new Button(this);
+                    btnDel.setText("\u2715");
+                    btnDel.setTextSize(11f);
+                    btnDel.setMinWidth(0); btnDel.setMinimumWidth(0); btnDel.setMinHeight(0); btnDel.setMinimumHeight(0);
+                    btnDel.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
+                    styleCompactControlButton(btnDel, delCol, Color.WHITE);
+                    btnDel.setOnClickListener(v -> {
+                        draft.getTimeStamps().remove(idx);
+                        refreshHolder[0].run();
+                    });
+                    row.addView(btnDel);
+
+                    llTimeStampsList.addView(row);
+                }
+            }
+
+            if (llEntriesChipsSection != null && llEntriesChipsList != null) {
+                llEntriesChipsList.removeAllViews();
+                List<Integer> entries = draft.getEntries();
+                llEntriesChipsSection.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+                for (int i = 0; i < entries.size(); i++) {
+                    final int idx = i;
+                    int val = entries.get(i);
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rLp.bottomMargin = Math.round(3 * density);
+                    row.setLayoutParams(rLp);
+
+                    TextView tvVal = new TextView(this);
+                    tvVal.setText("Entry #" + (i + 1) + ": " + draft.formatTerm(val));
+                    tvVal.setTextColor(pText);
+                    tvVal.setTextSize(12f);
+                    tvVal.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(tvVal);
+
+                    Button btnEdit = new Button(this);
+                    btnEdit.setText("Edit");
+                    btnEdit.setAllCaps(false);
+                    btnEdit.setTextSize(10.5f);
+                    btnEdit.setMinWidth(0); btnEdit.setMinimumWidth(0); btnEdit.setMinHeight(0); btnEdit.setMinimumHeight(0);
+                    btnEdit.setPadding(Math.round(8 * density), Math.round(3 * density), Math.round(8 * density), Math.round(3 * density));
+                    styleCompactControlButton(btnEdit, chipBg, accentCol);
+                    btnEdit.setOnClickListener(v -> showEditIntValueDialog("Edit Entry #" + (idx + 1), val, newVal -> {
+                        if (newVal <= 0) {
+                            draft.getEntries().remove(idx);
+                        } else {
+                            draft.getEntries().set(idx, newVal);
+                        }
+                        isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                        draft.setCustomText(null);
+                        refreshHolder[0].run();
+                    }));
+                    LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    eLp.rightMargin = Math.round(4 * density);
+                    btnEdit.setLayoutParams(eLp);
+                    row.addView(btnEdit);
+
+                    Button btnDel = new Button(this);
+                    btnDel.setText("\u2715");
+                    btnDel.setTextSize(10.5f);
+                    btnDel.setMinWidth(0); btnDel.setMinimumWidth(0); btnDel.setMinHeight(0); btnDel.setMinimumHeight(0);
+                    btnDel.setPadding(Math.round(8 * density), Math.round(3 * density), Math.round(8 * density), Math.round(3 * density));
+                    styleCompactControlButton(btnDel, delCol, Color.WHITE);
+                    btnDel.setOnClickListener(v -> {
+                        draft.getEntries().remove(idx);
+                        refreshHolder[0].run();
+                    });
+                    row.addView(btnDel);
+
+                    llEntriesChipsList.addView(row);
+                }
+            }
         };
+        Runnable refreshDialogUi = refreshHolder[0];
+
+        if (btnAddTimeStampRange != null) {
+            styleCompactControlButton(btnAddTimeStampRange,
+                    TimerManager.getSectionTimerColor(this, activeSection),
+                    getContrastTextForColor(TimerManager.getSectionTimerColor(this, activeSection)));
+            btnAddTimeStampRange.setOnClickListener(v -> {
+                Calendar nowCal = Calendar.getInstance();
+                Calendar startCal = (Calendar) nowCal.clone();
+                startCal.add(Calendar.MINUTE, -20);
+                openMaterialTimePicker("Select Start Time (hh:mm)",
+                        startCal.get(Calendar.HOUR_OF_DAY), startCal.get(Calendar.MINUTE),
+                        (sh, sm) -> openMaterialTimePicker("Select Stop Time (hh:mm)",
+                                nowCal.get(Calendar.HOUR_OF_DAY), nowCal.get(Calendar.MINUTE),
+                                (eh, em) -> {
+                                    draft.addTimeStamp(new TimeStampInterval(sh, sm, eh, em));
+                                    isUpdatingFromCode[0] = true; etCustomRaw.setText(""); isUpdatingFromCode[0] = false;
+                                    refreshDialogUi.run();
+                                }));
+            });
+        }
 
         refreshDialogUi.run();
 
@@ -1479,6 +1715,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                     originalMetric.setTarget(draft.getTarget());
                     originalMetric.getEntries().clear();
                     originalMetric.getEntries().addAll(draft.getEntries());
+                    originalMetric.getTimeStamps().clear();
+                    originalMetric.getTimeStamps().addAll(draft.getTimeStamps());
                     originalMetric.setCustomText(draft.getCustomText());
 
                     if (activeSection == DailyStatSection.GENERAL_STATS) {
@@ -1504,6 +1742,13 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
+        if (btnStartTimer != null) {
+            btnStartTimer.setOnClickListener(v -> {
+                dialog.dismiss();
+                showStartTimerDialogForMetric(cat, sub, act, originalMetric);
+            });
+        }
+
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
         int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
@@ -1511,6 +1756,10 @@ public class DailyStatsActivity extends AppCompatActivity {
         tvPath.setTextColor(primaryText);
         ((TextView) dialogView.findViewById(R.id.tvAddLearningModeLabel)).setTextColor(primaryText);
         ((TextView) dialogView.findViewById(R.id.tvQuickTimeLabel)).setTextColor(secondaryText);
+        TextView tvTsLbl = dialogView.findViewById(R.id.tvTimeStampsSectionLabel);
+        if (tvTsLbl != null) tvTsLbl.setTextColor(primaryText);
+        TextView tvChipsLbl = dialogView.findViewById(R.id.tvEntriesChipsLabel);
+        if (tvChipsLbl != null) tvChipsLbl.setTextColor(secondaryText);
         styleDialogEditTexts(etHours, etMinutes, etNumVal, etTarget, etCustomRaw);
     }
 
@@ -2420,5 +2669,233 @@ public class DailyStatsActivity extends AppCompatActivity {
         GeneralStatsSyncHelper.syncHobbyIntoGeneralStats(hobbyTable, currentGeneralTable);
         GeneralStatsSyncHelper.syncGamingIntoGeneralStats(gamingTable, currentGeneralTable);
         DailyStatsAzureSync.pushSectionDebounced(this, currentSqlDate, DailyStatSection.GENERAL_STATS, currentGeneralTable);
+    }
+
+    private interface OnTimePickedCallback {
+        void onPicked(int hour, int minute);
+    }
+
+    private interface OnIntPickedCallback {
+        void onPicked(int value);
+    }
+
+    private void openMaterialTimePicker(String title, int initHour, int initMinute, OnTimePickedCallback cb) {
+        MaterialTimePicker picker = new MaterialTimePicker.Builder()
+                .setTimeFormat(TimeFormat.CLOCK_24H)
+                .setInputMode(MaterialTimePicker.INPUT_MODE_CLOCK)
+                .setHour(Math.max(0, Math.min(23, initHour)))
+                .setMinute(Math.max(0, Math.min(59, initMinute)))
+                .setTitleText(title)
+                .setPositiveButtonText("Confirm selection")
+                .setNegativeButtonText("Dismiss picker")
+                .build();
+
+        picker.addOnPositiveButtonClickListener(v -> {
+            if (cb != null) cb.onPicked(picker.getHour(), picker.getMinute());
+        });
+        picker.show(getSupportFragmentManager(), "DAILY_STATS_TIME_PICKER");
+    }
+
+    private void showEditTimeStampMinutesDialog(TimeStampInterval ts, Runnable onUpdated) {
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        et.setText(String.valueOf(ts.getDurationMinutes()));
+        et.setSelection(et.getText().length());
+        et.setPadding(pad, pad, pad, pad);
+
+        int autoMins = ts.computeRawMinutes();
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Edit Duration (" + ts.getRangeFormatted() + ")")
+                .setMessage("Minutes (calculated: " + autoMins + "'):")
+                .setView(et)
+                .setPositiveButton("Save", (d, w) -> {
+                    int m = parseSafeInt(et.getText().toString());
+                    ts.setDurationMinutes(m);
+                    if (onUpdated != null) onUpdated.run();
+                })
+                .setNeutralButton("Auto (" + autoMins + "')", (d, w) -> {
+                    ts.recalculateDurationFromTimes();
+                    if (onUpdated != null) onUpdated.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        styleDialogEditTexts(et);
+    }
+
+    private void showEditIntValueDialog(String title, int initialVal, OnIntPickedCallback cb) {
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        et.setText(String.valueOf(initialVal));
+        et.setSelection(et.getText().length());
+        et.setPadding(pad, pad, pad, pad);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(et)
+                .setPositiveButton("Save", (d, w) -> {
+                    if (cb != null) cb.onPicked(parseSafeInt(et.getText().toString()));
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        styleDialogEditTexts(et);
+    }
+
+    private void showStartTimerDialogForMetric(
+            @Nullable LearningCategory cat,
+            @Nullable LearningSubcategory sub,
+            @Nullable LearningActivityRow act,
+            LearningMetric metric) {
+        if (activeSection == DailyStatSection.GENERAL_STATS) return;
+
+        onStructuredTableMutated();
+
+        StringBuilder labelSb = new StringBuilder();
+        if (sub != null) {
+            if (!sub.getNumber().trim().isEmpty()) labelSb.append(sub.getNumber()).append(". ");
+            labelSb.append(sub.getName().trim().isEmpty() && cat != null ? cat.getName() : sub.getName());
+        } else if (cat != null) {
+            labelSb.append(cat.getName());
+        } else {
+            labelSb.append(activeSection.getDisplayName());
+        }
+        if (act != null && !act.getName().trim().isEmpty()) {
+            labelSb.append(" > ").append(act.getName().trim());
+        }
+        final String title = labelSb.toString();
+
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setText(activeSection.getDisplayName() + " \u2022 " + currentSqlDate + "\n" + title);
+        tvInfo.setPadding(0, 0, 0, pad / 2);
+        ll.addView(tvInfo);
+
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnStopwatch = new Button(this);
+        btnStopwatch.setText("Count-Up");
+        btnStopwatch.setAllCaps(false);
+        btnStopwatch.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnCountdown = new Button(this);
+        btnCountdown.setText("Countdown");
+        btnCountdown.setAllCaps(false);
+        btnCountdown.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        modeRow.addView(btnStopwatch);
+        modeRow.addView(btnCountdown);
+        ll.addView(modeRow);
+
+        int defMins = (metric.getType() == LearningMetric.MetricType.TIME && metric.parseGoalValue() > 0)
+                ? metric.parseGoalValue() : 20;
+        LinearLayout durRow = new LinearLayout(this);
+        durRow.setOrientation(LinearLayout.HORIZONTAL);
+        durRow.setPadding(0, pad / 2, 0, 0);
+        EditText etHrs = new EditText(this);
+        etHrs.setHint("Hours");
+        etHrs.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etHrs.setText(String.valueOf(defMins / 60));
+        etHrs.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        EditText etMin = new EditText(this);
+        etMin.setHint("Minutes");
+        etMin.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etMin.setText(String.valueOf(defMins % 60));
+        etMin.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        durRow.addView(etHrs);
+        durRow.addView(etMin);
+        ll.addView(durRow);
+
+        final boolean[] isCountdown = {true};
+        int secColor = TimerManager.getSectionTimerColor(this, activeSection);
+        Runnable refresh = () -> {
+            durRow.setVisibility(isCountdown[0] ? View.VISIBLE : View.GONE);
+            styleCompactControlButton(btnStopwatch, !isCountdown[0] ? secColor : Color.parseColor("#E0E0E0"),
+                    !isCountdown[0] ? getContrastTextForColor(secColor) : Color.BLACK);
+            styleCompactControlButton(btnCountdown, isCountdown[0] ? secColor : Color.parseColor("#E0E0E0"),
+                    isCountdown[0] ? getContrastTextForColor(secColor) : Color.BLACK);
+        };
+        refresh.run();
+        btnStopwatch.setOnClickListener(v -> { isCountdown[0] = false; refresh.run(); });
+        btnCountdown.setOnClickListener(v -> { isCountdown[0] = true; refresh.run(); });
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Start Timer")
+                .setView(ll)
+                .setPositiveButton("Start", (d, w) -> {
+                    long targetMs = 0L;
+                    if (isCountdown[0]) {
+                        int mins = parseSafeInt(etHrs.getText().toString()) * 60 + parseSafeInt(etMin.getText().toString());
+                        if (mins <= 0) mins = 20;
+                        targetMs = mins * 60_000L;
+                    } else if (defMins > 0) {
+                        targetMs = defMins * 60_000L;
+                    }
+
+                    TimerSession created = TimerManager.startNewTimer(
+                            this,
+                            activeSection,
+                            currentSqlDate,
+                            cat != null ? cat.getName() : "",
+                            sub != null ? sub.getNumber() : "",
+                            sub != null ? sub.getName() : "",
+                            act != null ? act.getName() : "",
+                            metric != null ? metric.getId() : "",
+                            title,
+                            isCountdown[0],
+                            targetMs
+                    );
+                    updateTimersToolbarButton();
+                    Intent intent = new Intent(DailyStatsActivity.this, TimersActivity.class);
+                    intent.putExtra(TimersActivity.EXTRA_FOCUS_TIMER_ID, created.getId());
+                    startActivity(intent);
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        styleDialogLabels(tvInfo);
+        styleDialogEditTexts(etHrs, etMin);
+    }
+
+    private void updateTimersToolbarButton() {
+        if (btnTimers == null) return;
+        int count = TimerManager.getActiveTimersCount(this);
+        btnTimers.setText(count > 0 ? ("\u23F1 " + count) : "\u23F1");
+        int col = TimerManager.getSectionTimerColor(this, activeSection);
+        styleCompactControlButton(btnTimers, col, getContrastTextForColor(col));
+    }
+
+    private int getContrastTextForColor(int bgColor) {
+        double darkness = 1 - (0.299 * Color.red(bgColor)
+                + 0.587 * Color.green(bgColor)
+                + 0.114 * Color.blue(bgColor)) / 255.0;
+        return darkness > 0.45 ? Color.WHITE : Color.BLACK;
+    }
+
+    private void reloadActiveSectionLocal() {
+        if (activeSection == DailyStatSection.GENERAL_STATS) {
+            currentGeneralTable = GeneralStatsStorage.loadTable(this, currentSqlDate);
+            generalAdapter.setTable(currentGeneralTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.LEARNING) {
+            currentLearningTable = LearningExcelStorage.loadTable(this, currentSqlDate);
+            learningAdapter.setTable(currentLearningTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.READING_BOOKS) {
+            currentReadingTable = ReadingBooksStorage.loadTable(this, currentSqlDate);
+            readingAdapter.setTable(currentReadingTable, currentSqlDate);
+        } else if (activeSection == DailyStatSection.HOBBY) {
+            currentHobbyTable = HobbyStorage.loadTable(this, currentSqlDate);
+            hobbyAdapter.setTable(currentHobbyTable, currentSqlDate);
+        } else {
+            currentGamingTable = GamingStorage.loadTable(this, currentSqlDate);
+            gamingAdapter.setTable(currentGamingTable, currentSqlDate);
+        }
+        updateHeaderAndSectionButtons();
     }
 }

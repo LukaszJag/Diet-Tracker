@@ -1,6 +1,7 @@
 package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning;
 
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -10,12 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class LearningExcelTable {
-    public static final String DEFAULT_TOP_BANNER = "Nauka - Główne";
+    public static final String DEFAULT_TOP_BANNER = "Nauka - G\u0142\u00F3wne";
     public static final String DEFAULT_GENERAL_TOP_BANNER = "Statystyki";
     public static final String DEFAULT_GAMING_TOP_BANNER = "Granie";
-    public static final String DEFAULT_READING_TOP_BANNER = "Czytanie książek";
+    public static final String DEFAULT_READING_TOP_BANNER = "Czytanie ksi\u0105\u017Cek";
     public static final String DEFAULT_HOBBY_TOP_BANNER = "Hobby";
-    public static final String DEFAULT_TOP_TOTAL_LABEL = "Łączny czas:";
+    public static final String DEFAULT_TOP_TOTAL_LABEL = "\u0141\u0105czny czas:";
     public static final String DEFAULT_TOP_TOTAL_TARGET = "3\"";
     public static final String DEFAULT_GAMING_TOTAL_TARGET = "4\"";
     public static final String DEFAULT_READING_TOTAL_TARGET = "20";
@@ -25,10 +26,10 @@ public class LearningExcelTable {
 
     public static final String DEFAULT_CZAS_NAUKI_LABEL = "Czas nauki:";
     public static final String DEFAULT_CZAS_HOBBY_LABEL = "Czas hobby:";
-    public static final String DEFAULT_CZYTANIE_STRON_LABEL = "Ilość przeczytanych stron:";
+    public static final String DEFAULT_CZYTANIE_STRON_LABEL = "Ilo\u015B\u0107 przeczytanych stron:";
     public static final String DEFAULT_CZAS_GRANIA_LABEL = "Czas grania:";
     public static final String DEFAULT_NAUKA_GRANIE_LABEL = "Nauka - Granie:";
-    public static final String DEFAULT_ROZNICA_LABEL = "Różnica:";
+    public static final String DEFAULT_ROZNICA_LABEL = "R\u00F3\u017Cnica:";
     public static final String DEFAULT_NAUKA_SECTION_LABEL = "Nauka";
 
     private boolean generalStatsMode = false;
@@ -90,7 +91,7 @@ public class LearningExcelTable {
             this.topBannerText = DEFAULT_READING_TOP_BANNER;
         }
         if (readingMode && DEFAULT_TOP_TOTAL_LABEL.equals(topTotalLabel)) {
-            this.topTotalLabel = "Łączna ilość stron:";
+            this.topTotalLabel = "\u0141\u0105czna ilo\u015B\u0107 stron:";
         }
         if (readingMode && DEFAULT_TOP_TOTAL_TARGET.equals(topTotalTarget)) {
             this.topTotalTarget = DEFAULT_READING_TOTAL_TARGET;
@@ -173,6 +174,20 @@ public class LearningExcelTable {
         return sum;
     }
 
+    public int getTotalTimeStampMinutes() {
+        int sum = 0;
+        for (LearningCategory cat : categories) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                for (LearningActivityRow row : sub.getActivities()) {
+                    for (LearningMetric m : row.getMetrics()) {
+                        sum += m.getTimeStampTotalMinutes();
+                    }
+                }
+            }
+        }
+        return sum;
+    }
+
     public int getTotalSubcategoryCount() {
         int count = 0;
         for (LearningCategory cat : categories) count += cat.getSubcategories().size();
@@ -193,10 +208,17 @@ public class LearningExcelTable {
             for (LearningActivityRow act : only.getActivities()) {
                 for (LearningMetric m : act.getMetrics()) {
                     if (m.getType() == LearningMetric.MetricType.TIME) {
-                        if (!m.getEntries().isEmpty()) {
+                        if (!m.getEntries().isEmpty() || !m.getTimeStamps().isEmpty()) {
                             for (int v : m.getEntries()) if (v > 0) chunks.add(v);
+                            for (TimeStampInterval ts : m.getTimeStamps()) {
+                                if (ts.getDurationMinutes() > 0) chunks.add(ts.getDurationMinutes());
+                            }
                         } else if (m.getLoggedMinutes() > 0) {
                             chunks.add(m.getLoggedMinutes());
+                        }
+                    } else if (!m.getTimeStamps().isEmpty()) {
+                        for (TimeStampInterval ts : m.getTimeStamps()) {
+                            if (ts.getDurationMinutes() > 0) chunks.add(ts.getDurationMinutes());
                         }
                     }
                 }

@@ -48,6 +48,26 @@
             android:textStyle="bold" />
 
         <Button
+            android:id="@+id/btnDailyStatsTimers"
+            style="?android:attr/buttonStyleSmall"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginEnd="4dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="8dp"
+            android:paddingTop="0dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="0dp"
+            android:text="&#x23F1; Timers"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            app:backgroundTint="@null" />
+
+        <Button
             android:id="@+id/btnDailyStatsAdd"
             style="?android:attr/buttonStyleSmall"
             android:layout_width="wrap_content"
@@ -287,7 +307,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="General stats | Og&#243;lne: 0/2"
+            android:text="General stats | Og&#x00F3;lne: 0/2"
             android:textColor="#9E9E9E"
             android:textSize="11sp" />
 
@@ -330,7 +350,7 @@
             app:backgroundTint="@null" />
     </LinearLayout>
 
-    <!-- Checklist RecyclerView (Reading books, Hobby, Gaming) -->
+    <!-- Checklist RecyclerView (Legacy fallback) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvDailyStats"
         android:layout_width="match_parent"
@@ -339,7 +359,7 @@
         android:scrollbars="vertical"
         android:visibility="gone" />
 
-    <!-- Structured Table RecyclerView (General stats & Learning) -->
+    <!-- Structured Table RecyclerView -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvLearningExcel"
         android:layout_width="match_parent"

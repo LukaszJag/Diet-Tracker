@@ -1,6 +1,7 @@
 package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general;
 
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
@@ -148,7 +149,7 @@ public class GeneralStatsSyncHelper {
 
         for (LearningCategory cat : generalTable.getCategories()) {
             String catNorm = normalizeName(cat.getName());
-            if (cat.getNumber() == 0 || catNorm.contains("ogóln") || catNorm.contains("ogoln")) {
+            if (cat.getNumber() == 0 || catNorm.contains("og\u00F3ln") || catNorm.contains("ogoln")) {
                 for (LearningSubcategory sub : cat.getSubcategories()) {
                     String subNorm = normalizeName(sub.getName());
                     if (targetNum.equals(sub.getNumber().trim()) || subNorm.contains(nameKeyword)) {
@@ -259,10 +260,21 @@ public class GeneralStatsSyncHelper {
         List<Integer> chunks = new ArrayList<>();
         for (LearningActivityRow act : sub.getActivities()) {
             for (LearningMetric m : act.getMetrics()) {
+                if (type == LearningMetric.MetricType.TIME && m.getType() != LearningMetric.MetricType.TIME) {
+                    for (TimeStampInterval ts : m.getTimeStamps()) {
+                        if (ts.getDurationMinutes() > 0) chunks.add(ts.getDurationMinutes());
+                    }
+                    continue;
+                }
                 if (m.getType() != type) continue;
-                if (!m.getEntries().isEmpty()) {
+                if (!m.getEntries().isEmpty() || (type == LearningMetric.MetricType.TIME && !m.getTimeStamps().isEmpty())) {
                     for (int val : m.getEntries()) {
                         if (val > 0) chunks.add(val);
+                    }
+                    if (type == LearningMetric.MetricType.TIME) {
+                        for (TimeStampInterval ts : m.getTimeStamps()) {
+                            if (ts.getDurationMinutes() > 0) chunks.add(ts.getDurationMinutes());
+                        }
                     }
                 } else if (m.getCustomText() != null && !m.getCustomText().trim().isEmpty()) {
                     int parsed;

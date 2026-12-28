@@ -66,4 +66,10 @@
     <color name="widget_bg_default">#FFFFFF</color>
     <color name="widget_item_title">#222222</color>
     <color name="widget_item_details">#666666</color>
+
+    <!-- Daily Stats & Timers -->
+    <color name="timer_color_learning">#4CAF50</color>
+    <color name="timer_color_reading">#2196F3</color>
+    <color name="timer_color_hobby">#FF9800</color>
+    <color name="timer_color_gaming">#9C27B0</color>
 </resources>

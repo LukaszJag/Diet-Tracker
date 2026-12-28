@@ -9,6 +9,8 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatItem;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.cloud.DailyStatsAzureSync;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.cloud.DailyStatsQueryMaker;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingTemplateProvider;
@@ -107,5 +109,62 @@ public class DailyStatsToolsTest {
     @Test
     public void legacyDashStrippingPreservesContent() {
         assertEquals("1 - Java ecosystem", DailyStatsStorage.stripLongDashes("1 -------------------------------------------------------------------- Java ecosystem"));
+    }
+
+    @Test
+    public void timeStampIntervalCalculatesSumAndModifiesCleanly() {
+        TimeStampInterval ts1 = new TimeStampInterval(8, 10, 8, 35);
+        assertEquals("08:10 - 08:35", ts1.getRangeFormatted());
+        assertEquals(25, ts1.getDurationMinutes());
+
+        ts1.setEndTime(8, 45);
+        assertEquals(35, ts1.getDurationMinutes());
+
+        TimeStampInterval midnight = new TimeStampInterval(23, 50, 0, 15);
+        assertEquals(25, midnight.getDurationMinutes());
+
+        LearningMetric metric = new LearningMetric(LearningMetric.MetricType.TIME, "1\"");
+        metric.addTimeStamp(ts1);
+        metric.addTimeStamp(new TimeStampInterval(10, 0, 10, 25));
+        assertEquals(60, metric.getLoggedMinutes());
+        assertEquals("08:10 - 08:45 (35') + 10:00 - 10:25 (25') = 1\"/1\"", metric.getDisplayText());
+
+        LearningMetric roundTrip = LearningMetric.fromJsonObject(metric.toJsonObject());
+        assertEquals(2, roundTrip.getTimeStamps().size());
+        assertEquals(60, roundTrip.getLoggedMinutes());
+    }
+
+    @Test
+    public void timerSessionPauseSplitsIntoTimestampGroupsAndBuildsSql() {
+        TimerSession session = new TimerSession(
+                DailyStatSection.LEARNING, "2026-12-28", "1 - Java ecosystem", "1", "Java", "P+R",
+                "m-1", "1. Java > P+R", true, 20 * 60_000L);
+
+        long t0 = 1766905800000L;
+        session.startOrResume(t0);
+        session.pause(t0 + 15 * 60_000L);
+        session.startOrResume(t0 + 25 * 60_000L);
+
+        List<TimeStampInterval> intervals = session.stopAndExtractIntervals(t0 + 40 * 60_000L);
+        assertEquals(2, intervals.size());
+        assertEquals(15, intervals.get(0).getDurationMinutes());
+        assertEquals(15, intervals.get(1).getDurationMinutes());
+
+        String timerSql = DailyStatsQueryMaker.upsertTimerQuery(session);
+        assertTrue(timerSql.contains("daily_stats_timers"));
+        assertTrue(timerSql.contains("1. Java > P+R"));
+
+        LearningExcelTable learning = LearningExcelTemplateProvider.buildDefaultExcelTable();
+        learning.getCategories().get(0).getSubcategories().get(0).getActivities().get(1).getMetrics().get(0)
+                .addTimeStamp(intervals.get(0));
+        List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs =
+                DailyStatsAzureSync.extractTimeStampLogs(DailyStatSection.LEARNING, learning);
+        assertEquals(1, tsLogs.size());
+
+        String fullSql = DailyStatsQueryMaker.upsertDayAndLogsQuery(
+                "2026-12-28", DailyStatSection.LEARNING, learning,
+                DailyStatsAzureSync.extractItemLogRows(DailyStatSection.LEARNING, learning),
+                tsLogs, 1766908200000L);
+        assertTrue(fullSql.contains("daily_stats_timestamps"));
     }
 }

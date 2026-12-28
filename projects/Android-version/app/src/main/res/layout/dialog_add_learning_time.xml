@@ -13,7 +13,7 @@
             android:id="@+id/tvAddLearningPath"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Category > Subcategory > Activity"
+            android:text="Category &gt; Subcategory &gt; Activity"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -22,14 +22,79 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="8dp"
             android:background="#E8F5E9"
             android:gravity="center"
             android:padding="10dp"
             android:text="18' + 7' = 25'/20'"
             android:textColor="#1B5E20"
-            android:textSize="17sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
+
+        <!-- Start Timer directly for this metric -->
+        <Button
+            android:id="@+id/btnStartTimerForMetric"
+            style="?android:attr/buttonStyleSmall"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginBottom="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="&#x25B6; Start Timer for this item"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <!-- Time Stamps Section (Learning, Reading books, Hobby, Gaming) -->
+        <LinearLayout
+            android:id="@+id/llTimeStampsSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvTimeStampsSectionLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Time Stamps (hh:mm - hh:mm):"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnAddTimeStampRange"
+                    style="?android:attr/buttonStyleSmall"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="0dp"
+                    android:text="+ Pick hh:mm - hh:mm"
+                    android:textAllCaps="false"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llTimeStampsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical" />
+        </LinearLayout>
 
         <!-- Mode Selector -->
         <LinearLayout
@@ -308,6 +373,31 @@
                     android:text="+ Add"
                     android:textAllCaps="false" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Editable Numeric Entries List (Modify or Remove after adding) -->
+        <LinearLayout
+            android:id="@+id/llEntriesChipsSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvEntriesChipsLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Logged Values (tap to modify):"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/llEntriesChipsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical" />
         </LinearLayout>
 
         <!-- Undo / Clear Row -->

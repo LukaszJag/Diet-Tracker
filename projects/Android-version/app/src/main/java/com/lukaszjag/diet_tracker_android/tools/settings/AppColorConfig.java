@@ -84,6 +84,12 @@ public class AppColorConfig {
     public static final String KEY_WIDGET_ITEM_TITLE = "app_color_widget_item_title";
     public static final String KEY_WIDGET_ITEM_DETAILS = "app_color_widget_item_details";
 
+    // Daily Stats & Timers
+    public static final String KEY_TIMER_COLOR_LEARNING = "app_color_timer_learning";
+    public static final String KEY_TIMER_COLOR_READING = "app_color_timer_reading";
+    public static final String KEY_TIMER_COLOR_HOBBY = "app_color_timer_hobby";
+    public static final String KEY_TIMER_COLOR_GAMING = "app_color_timer_gaming";
+
     public static final List<ColorSpec> SPECS = Collections.unmodifiableList(Arrays.asList(
             // 1. Global Theme
             new ColorSpec(KEY_BUTTON_BG, R.color.app_button_bg, Color.parseColor("#4253A6"),
@@ -179,7 +185,17 @@ public class AppColorConfig {
             new ColorSpec(KEY_WIDGET_ITEM_TITLE, R.color.widget_item_title, Color.parseColor("#222222"),
                     "Home Widget", "Widget Meal Title Text"),
             new ColorSpec(KEY_WIDGET_ITEM_DETAILS, R.color.widget_item_details, Color.parseColor("#666666"),
-                    "Home Widget", "Widget Meal Details Text")
+                    "Home Widget", "Widget Meal Details Text"),
+
+            // 6. Daily Stats & Timers
+            new ColorSpec(KEY_TIMER_COLOR_LEARNING, R.color.timer_color_learning, Color.parseColor("#4CAF50"),
+                    "Daily Stats & Timers", "Learning Timer Color"),
+            new ColorSpec(KEY_TIMER_COLOR_READING, R.color.timer_color_reading, Color.parseColor("#2196F3"),
+                    "Daily Stats & Timers", "Reading books Timer Color"),
+            new ColorSpec(KEY_TIMER_COLOR_HOBBY, R.color.timer_color_hobby, Color.parseColor("#FF9800"),
+                    "Daily Stats & Timers", "Hobby Timer Color"),
+            new ColorSpec(KEY_TIMER_COLOR_GAMING, R.color.timer_color_gaming, Color.parseColor("#9C27B0"),
+                    "Daily Stats & Timers", "Gaming Timer Color")
     ));
 
     private static final Map<String, ColorSpec> SPEC_BY_KEY;
@@ -260,6 +276,11 @@ public class AppColorConfig {
         map.put(KEY_WIDGET_BG, amoled ? Color.parseColor("#000000") : Color.parseColor("#1E1E1E"));
         map.put(KEY_WIDGET_ITEM_TITLE, Color.parseColor("#F3F4F6"));
         map.put(KEY_WIDGET_ITEM_DETAILS, Color.parseColor("#9CA3AF"));
+
+        map.put(KEY_TIMER_COLOR_LEARNING, Color.parseColor("#66BB6A"));
+        map.put(KEY_TIMER_COLOR_READING, Color.parseColor("#42A5F5"));
+        map.put(KEY_TIMER_COLOR_HOBBY, Color.parseColor("#FFA726"));
+        map.put(KEY_TIMER_COLOR_GAMING, Color.parseColor("#AB47BC"));
         return map;
     }
 
@@ -312,6 +333,11 @@ public class AppColorConfig {
         map.put(KEY_WIDGET_BG, Color.parseColor("#EBF4FF"));
         map.put(KEY_WIDGET_ITEM_TITLE, Color.parseColor("#102A43"));
         map.put(KEY_WIDGET_ITEM_DETAILS, Color.parseColor("#486581"));
+
+        map.put(KEY_TIMER_COLOR_LEARNING, Color.parseColor("#2E7D32"));
+        map.put(KEY_TIMER_COLOR_READING, Color.parseColor("#0284C7"));
+        map.put(KEY_TIMER_COLOR_HOBBY, Color.parseColor("#EA580C"));
+        map.put(KEY_TIMER_COLOR_GAMING, Color.parseColor("#7E22CE"));
         return map;
     }
 }

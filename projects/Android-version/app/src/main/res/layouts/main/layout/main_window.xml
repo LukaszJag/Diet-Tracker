@@ -165,7 +165,49 @@
                     app:backgroundTint="@null" />
             </LinearLayout>
 
-            <!-- SECTION 3: SETTINGS -->
+            <!-- SECTION 4: TIMERS -->
+            <LinearLayout
+                android:id="@+id/sectionTimers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Timers"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/timersButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/buttons_main"
+                    android:text="Timers"
+                    app:backgroundTint="@null" />
+
+                <LinearLayout
+                    android:id="@+id/llMainTimersContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- SECTION 5: SETTINGS -->
             <LinearLayout
                 android:id="@+id/sectionSettings"
                 android:layout_width="match_parent"

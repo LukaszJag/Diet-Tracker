@@ -1,6 +1,7 @@
 package com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning;
 
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -22,18 +23,27 @@ public class LearningMetric {
     private MetricType type;
     private String target;
     private final List<Integer> entries = new ArrayList<>();
+    private final List<TimeStampInterval> timeStamps = new ArrayList<>();
     private String customText;
 
     public LearningMetric(MetricType type, String target) {
-        this(UUID.randomUUID().toString(), type, target, null, null);
+        this(UUID.randomUUID().toString(), type, target, null, null, null);
     }
 
     public LearningMetric(String id, MetricType type, String target, List<Integer> entries, String customText) {
+        this(id, type, target, entries, null, customText);
+    }
+
+    public LearningMetric(String id, MetricType type, String target, List<Integer> entries,
+                          List<TimeStampInterval> timeStamps, String customText) {
         this.id = (id != null && !id.trim().isEmpty()) ? id : UUID.randomUUID().toString();
         this.type = type != null ? type : MetricType.TIME;
         this.target = target != null ? target : "";
         if (entries != null) {
             this.entries.addAll(entries);
+        }
+        if (timeStamps != null) {
+            this.timeStamps.addAll(timeStamps);
         }
         this.customText = (customText != null && !customText.trim().isEmpty()) ? customText : null;
     }
@@ -62,6 +72,10 @@ public class LearningMetric {
         return entries;
     }
 
+    public List<TimeStampInterval> getTimeStamps() {
+        return timeStamps;
+    }
+
     public String getCustomText() {
         return customText;
     }
@@ -76,7 +90,18 @@ public class LearningMetric {
         this.entries.add(value);
     }
 
+    public void addTimeStamp(TimeStampInterval ts) {
+        if (ts == null) return;
+        this.customText = null;
+        this.timeStamps.add(ts);
+    }
+
     public boolean undoLastEntry() {
+        if (!timeStamps.isEmpty()) {
+            timeStamps.remove(timeStamps.size() - 1);
+            customText = null;
+            return true;
+        }
         if (!entries.isEmpty()) {
             entries.remove(entries.size() - 1);
             customText = null;
@@ -91,6 +116,7 @@ public class LearningMetric {
 
     public void clearLogged() {
         entries.clear();
+        timeStamps.clear();
         customText = null;
     }
 
@@ -102,16 +128,25 @@ public class LearningMetric {
         return sum;
     }
 
+    public int getTimeStampTotalMinutes() {
+        int sum = 0;
+        for (TimeStampInterval ts : timeStamps) {
+            sum += ts.getDurationMinutes();
+        }
+        return sum;
+    }
+
     public int getLoggedMinutes() {
         if (type == MetricType.TIME) {
-            if (!entries.isEmpty()) {
-                return getLoggedSum();
+            if (!entries.isEmpty() || !timeStamps.isEmpty()) {
+                return getLoggedSum() + getTimeStampTotalMinutes();
             }
             if (customText != null) {
                 return StatsDurationParser.parseDurationMinutes(customText);
             }
+            return 0;
         }
-        return 0;
+        return getTimeStampTotalMinutes();
     }
 
     public int getLoggedPages() {
@@ -127,7 +162,9 @@ public class LearningMetric {
     }
 
     public boolean hasLoggedData() {
-        return !entries.isEmpty() || (customText != null && !customText.trim().isEmpty());
+        return !entries.isEmpty()
+                || !timeStamps.isEmpty()
+                || (customText != null && !customText.trim().isEmpty());
     }
 
     public int parseGoalValue() {
@@ -154,7 +191,52 @@ public class LearningMetric {
         return String.valueOf(value);
     }
 
+    public String getTimeStampsExpression() {
+        if (timeStamps.isEmpty()) return "";
+        if (timeStamps.size() == 1) {
+            return timeStamps.get(0).getSingleDisplay();
+        }
+        StringBuilder sb = new StringBuilder();
+        int total = 0;
+        for (int i = 0; i < timeStamps.size(); i++) {
+            TimeStampInterval ts = timeStamps.get(i);
+            total += ts.getDurationMinutes();
+            if (i > 0) sb.append(" + ");
+            sb.append(ts.getRangeWithDuration());
+        }
+        sb.append(" = ").append(StatsDurationParser.formatMinutes(total));
+        return sb.toString();
+    }
+
     public String getLoggedExpression() {
+        if (type == MetricType.TIME) {
+            int count = entries.size() + timeStamps.size();
+            if (count == 0) return "";
+            if (entries.size() == 1 && timeStamps.isEmpty()) {
+                return formatTerm(entries.get(0));
+            }
+            if (entries.isEmpty() && timeStamps.size() == 1) {
+                return timeStamps.get(0).getSingleDisplay();
+            }
+            StringBuilder sb = new StringBuilder();
+            int sum = 0;
+            boolean first = true;
+            for (int v : entries) {
+                sum += v;
+                if (!first) sb.append(" + ");
+                sb.append(formatTerm(v));
+                first = false;
+            }
+            for (TimeStampInterval ts : timeStamps) {
+                sum += ts.getDurationMinutes();
+                if (!first) sb.append(" + ");
+                sb.append(ts.getRangeWithDuration());
+                first = false;
+            }
+            sb.append(" = ").append(StatsDurationParser.formatMinutes(sum));
+            return sb.toString();
+        }
+
         if (entries.isEmpty()) {
             return "";
         }
@@ -188,10 +270,13 @@ public class LearningMetric {
             return customText;
         }
         String expr = getLoggedExpression();
-        if (target == null || target.trim().isEmpty()) {
-            return expr;
+        String base = (target == null || target.trim().isEmpty()) ? expr : (expr + "/" + target);
+        if (type != MetricType.TIME && !timeStamps.isEmpty()) {
+            String tsExpr = getTimeStampsExpression();
+            if (base.isEmpty()) return "\u23F1 " + tsExpr;
+            return base + "\n   \u23F1 " + tsExpr;
         }
-        return expr + "/" + target;
+        return base;
     }
 
     public LearningMetric copyBlank() {
@@ -199,7 +284,11 @@ public class LearningMetric {
     }
 
     public LearningMetric copyWithData() {
-        return new LearningMetric(UUID.randomUUID().toString(), type, target, entries, customText);
+        List<TimeStampInterval> tsCopy = new ArrayList<>(timeStamps.size());
+        for (TimeStampInterval ts : timeStamps) {
+            tsCopy.add(ts.copy());
+        }
+        return new LearningMetric(UUID.randomUUID().toString(), type, target, entries, tsCopy, customText);
     }
 
     public JSONObject toJsonObject() {
@@ -213,6 +302,13 @@ public class LearningMetric {
                 arr.put(v);
             }
             obj.put("entries", arr);
+            if (!timeStamps.isEmpty()) {
+                JSONArray tsArr = new JSONArray();
+                for (TimeStampInterval ts : timeStamps) {
+                    tsArr.put(ts.toJsonObject());
+                }
+                obj.put("timeStamps", tsArr);
+            }
             if (customText != null) {
                 obj.put("customText", customText);
             }
@@ -235,8 +331,16 @@ public class LearningMetric {
                 list.add(arr.optInt(i, 0));
             }
         }
+        List<TimeStampInterval> tsList = new ArrayList<>();
+        JSONArray tsArr = obj.optJSONArray("timeStamps");
+        if (tsArr != null) {
+            for (int i = 0; i < tsArr.length(); i++) {
+                TimeStampInterval ts = TimeStampInterval.fromJsonObject(tsArr.optJSONObject(i));
+                if (ts != null) tsList.add(ts);
+            }
+        }
         String custom = (!obj.has("customText") || obj.isNull("customText"))
                 ? null : obj.optString("customText", null);
-        return new LearningMetric(id, type, target, list, custom);
+        return new LearningMetric(id, type, target, list, tsList, custom);
     }
 }

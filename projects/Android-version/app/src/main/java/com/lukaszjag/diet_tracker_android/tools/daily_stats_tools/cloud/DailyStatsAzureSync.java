@@ -9,6 +9,7 @@ import android.util.Log;
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.AzureDataCallback;
 import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatabase;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInterval;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.hobby.HobbyStorage;
@@ -134,7 +135,8 @@ public class DailyStatsAzureSync {
                                       LearningExcelTable table, long timestampMs, PullCallback callback) {
         final Context appCtx = context.getApplicationContext();
         List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(section, table);
-        String query = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, section, table, logs, timestampMs);
+        List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs = extractTimeStampLogs(section, table);
+        String query = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, section, table, logs, tsLogs, timestampMs);
 
         GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
             @Override
@@ -281,7 +283,8 @@ public class DailyStatsAzureSync {
                     long ts = Math.max(getLocalTimestamp(appCtx, sqlDate, sec), f.lastModified());
                     tasks.add(() -> {
                         List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(sec, table);
-                        String q = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, sec, table, logs, ts);
+                        List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs = extractTimeStampLogs(sec, table);
+                        String q = DailyStatsQueryMaker.upsertDayAndLogsQuery(sqlDate, sec, table, logs, tsLogs, ts);
                         GetFromSQLDatabase.runAzureQueryAIChat(q, new AzureDataCallback() {
                             @Override public void onSuccess(ArrayList<RowInTable> r) {
                                 setCleanSynced(appCtx, sqlDate, sec, ts);
@@ -379,6 +382,36 @@ public class DailyStatsAzureSync {
                 if (!addedAnyForSub && sub.isChecked()) {
                     rows.add(new DailyStatsQueryMaker.ItemLogRow(
                             cat.getName(), sub.getNumber(), itemTitle, "", "COUNT", 0, "Done", true));
+                }
+            }
+        }
+        return rows;
+    }
+
+    public static List<DailyStatsQueryMaker.TimeStampLogRow> extractTimeStampLogs(
+            DailyStatSection section, LearningExcelTable table) {
+        List<DailyStatsQueryMaker.TimeStampLogRow> rows = new ArrayList<>();
+        if (table == null || section == DailyStatSection.GENERAL_STATS) return rows;
+
+        for (LearningCategory cat : table.getCategories()) {
+            for (LearningSubcategory sub : cat.getSubcategories()) {
+                String itemTitle = sub.getName().trim().isEmpty() ? sub.getNumber() : sub.getName();
+                for (LearningActivityRow act : sub.getActivities()) {
+                    for (LearningMetric m : act.getMetrics()) {
+                        for (TimeStampInterval ts : m.getTimeStamps()) {
+                            rows.add(new DailyStatsQueryMaker.TimeStampLogRow(
+                                    ts.getId(),
+                                    cat.getName(),
+                                    sub.getNumber(),
+                                    itemTitle,
+                                    act.getName(),
+                                    m.getId(),
+                                    ts.getStartFormatted(),
+                                    ts.getEndFormatted(),
+                                    ts.getDurationMinutes()
+                            ));
+                        }
+                    }
                 }
             }
         }

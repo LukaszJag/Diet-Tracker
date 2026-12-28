@@ -24,6 +24,14 @@
         android:layout_marginBottom="12dp" />
 
     <Button
+        android:id="@+id/btnTimerColorsSettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Timer Section Colors"
+        android:textSize="15sp"
+        android:layout_marginBottom="12dp" />
+
+    <Button
         android:id="@+id/btnNotesSettings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

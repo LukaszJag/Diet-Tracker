@@ -26,8 +26,10 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationP
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningActivityRow;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningCategory;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningExcelTable;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningMetric;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.learning.LearningSubcategory;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
 import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
 
@@ -70,6 +72,8 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
         void onTopRowEditClicked(int topRowKind);
         void onMetricClicked(LearningCategory category, LearningSubcategory subcategory,
                              LearningActivityRow activity, LearningMetric metric);
+        void onStartTimerClicked(LearningCategory category, LearningSubcategory subcategory,
+                                 LearningActivityRow activity, LearningMetric metric);
         void onGeneralSummaryMetricClicked(String label, LearningMetric metric);
         void onGeneralSummaryLabelsEditClicked();
         void onGeneralNaukaGranieEditClicked();
@@ -556,6 +560,8 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             if (isReading) {
                 String pExpr = pages > 0 ? table.getFormattedPagesExpression() : "0";
                 valStr = pExpr + (tgt.isEmpty() ? "" : "/" + tgt) + " str.";
+                int tsMins = table.getTotalTimeStampMinutes();
+                if (tsMins > 0) valStr += "  (" + StatsDurationParser.formatMinutes(tsMins) + ")";
             } else {
                 String expr = ((table.isGamingMode() || table.isHobbyMode()) && mins > 0)
                         ? table.getFormattedTimeExpression()
@@ -685,6 +691,19 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
                 tvCue.setTextColor(met ? accentColor : plusColor);
                 tvCue.setPadding(dpToPx(ctx, 8), 0, dpToPx(ctx, 4), 0);
                 mRow.addView(tvCue);
+
+                if (!table.isGeneralStatsMode()) {
+                    TextView tvTimerBtn = new TextView(ctx);
+                    tvTimerBtn.setText("\u23F1");
+                    tvTimerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    tvTimerBtn.setTextColor(getTimerAccentForTable(ctx));
+                    tvTimerBtn.setPadding(dpToPx(ctx, 10), dpToPx(ctx, 2), dpToPx(ctx, 6), dpToPx(ctx, 2));
+                    tvTimerBtn.setBackgroundResource(outVal.resourceId);
+                    tvTimerBtn.setOnClickListener(v -> {
+                        if (listener != null) listener.onStartTimerClicked(cat, sub, act, metric);
+                    });
+                    mRow.addView(tvTimerBtn);
+                }
 
                 mRow.setOnClickListener(v -> { if (listener != null) listener.onMetricClicked(cat, sub, act, metric); });
                 h.llActivities.addView(mRow);
@@ -885,6 +904,18 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
                 tvPlus.setPadding(dpToPx(ctx, 4), 0, 0, 0);
                 metricCell.addView(tvPlus);
 
+                if (!table.isGeneralStatsMode()) {
+                    TextView tvTimerBtn = new TextView(ctx);
+                    tvTimerBtn.setText("\u23F1");
+                    tvTimerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    tvTimerBtn.setTextColor(rowTextColor);
+                    tvTimerBtn.setPadding(dpToPx(ctx, 8), dpToPx(ctx, 2), dpToPx(ctx, 4), dpToPx(ctx, 2));
+                    tvTimerBtn.setOnClickListener(v -> {
+                        if (listener != null) listener.onStartTimerClicked(cat, sub, act, metric);
+                    });
+                    metricCell.addView(tvTimerBtn);
+                }
+
                 metricCell.setOnClickListener(v -> {
                     if (listener != null) {
                         listener.onMetricClicked(cat, sub, act, metric);
@@ -917,6 +948,8 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
                 sb.append(totalPages > 0 ? table.getFormattedPagesExpression() : "0");
                 if (!tgt.isEmpty()) sb.append(" / ").append(tgt);
                 sb.append(" str.");
+                int tsMins = table.getTotalTimeStampMinutes();
+                if (tsMins > 0) sb.append("  (").append(StatsDurationParser.formatMinutes(tsMins)).append(")");
             } else {
                 String expr = ((table.isGamingMode() || table.isHobbyMode()) && totalMins > 0)
                         ? table.getFormattedTimeExpression()
@@ -934,6 +967,13 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             h.tvValue.setText(c.isEmpty() ? "(Tap to add comment...)" : c);
             h.itemView.setOnClickListener(v -> { if (listener != null) listener.onKomentarzClicked(); });
         }
+    }
+
+    private int getTimerAccentForTable(Context ctx) {
+        if (table.isReadingMode()) return TimerManager.getSectionTimerColor(ctx, DailyStatSection.READING_BOOKS);
+        if (table.isHobbyMode()) return TimerManager.getSectionTimerColor(ctx, DailyStatSection.HOBBY);
+        if (table.isGamingMode()) return TimerManager.getSectionTimerColor(ctx, DailyStatSection.GAMING);
+        return TimerManager.getSectionTimerColor(ctx, DailyStatSection.LEARNING);
     }
 
     private int safeParseColor(String hex, int fallback) {

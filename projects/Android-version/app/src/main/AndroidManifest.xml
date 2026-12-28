@@ -44,6 +44,11 @@
             android:label="All App Colors" />
 
         <activity
+            android:name=".gui.settings.TimerSettingsActivity"
+            android:exported="false"
+            android:label="Timer Section Colors" />
+
+        <activity
             android:name=".gui.settings.NotesSettingsActivity"
             android:exported="false"
             android:label="Notes Settings" />
@@ -106,6 +111,11 @@
             android:name=".gui.daily_stats.DailyStatsActivity"
             android:exported="false"
             android:label="Daily stats" />
+
+        <activity
+            android:name=".gui.timers.TimersActivity"
+            android:exported="false"
+            android:label="Timers" />
 
     </application>
 
