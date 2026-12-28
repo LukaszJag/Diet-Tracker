@@ -21,6 +21,8 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.lukaszjag.diet_tracker_android.R;
 import com.lukaszjag.diet_tracker_android.gui.daily_stats.DailyStatsActivity;
+import com.lukaszjag.diet_tracker_android.gui.calendar.CalendarActivity;
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.cloud.CalendarNotesAzureSync;
 import com.lukaszjag.diet_tracker_android.gui.timers.TimersActivity;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
@@ -50,6 +52,9 @@ public class MainActivity extends AppCompatActivity {
     private Button notesHistoryButton;
 
     // Daily stats
+    // Calendar
+    private Button calendarButton;
+
     private Button dailyStatsButton;
 
     // Timers
@@ -78,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
         ThemeHelper.applyMainActivityTheme(this);
 
         TimerManager.ensureSchemaOnce(this);
+        CalendarNotesAzureSync.ensureSchemaOnce(this);
         TimerManager.pullTimersFromAzure(this, updated -> runOnUiThread(() -> {
             if (updated) {
                 lastTimerListSignature = "";
@@ -121,6 +127,7 @@ public class MainActivity extends AppCompatActivity {
         notesHistoryButton = findViewById(R.id.notesHistoryButton);
 
         // Daily stats
+        calendarButton = findViewById(R.id.calendarButton);
         dailyStatsButton = findViewById(R.id.dailyStatsButton);
 
         // Timers
@@ -155,6 +162,14 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Daily stats
+        // Calendar
+        if (calendarButton != null) {
+            calendarButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, CalendarActivity.class);
+                startActivity(intent);
+            });
+        }
+
         if (dailyStatsButton != null) {
             dailyStatsButton.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, DailyStatsActivity.class);

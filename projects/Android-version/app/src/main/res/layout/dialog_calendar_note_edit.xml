@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvCalEditHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:text="Add Note"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- Optional Time Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etCalNoteTime"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Time (optional, e.g. 15:00 - 15:30)"
+                android:inputType="text"
+                android:maxLines="1"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnCalNotePickTime"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="6dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="Pick Time"
+                android:textAllCaps="false"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Note Title -->
+        <EditText
+            android:id="@+id/etCalNoteTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Note title (e.g. Rozmowa o prace)"
+            android:inputType="textCapSentences|textMultiLine"
+            android:minLines="1"
+            android:textSize="14sp" />
+
+        <!-- Note Description -->
+        <EditText
+            android:id="@+id/etCalNoteDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="top|start"
+            android:hint="Description / details (optional)"
+            android:inputType="textCapSentences|textMultiLine"
+            android:minLines="2"
+            android:textSize="13sp" />
+
+        <!-- Color Selector Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvCalEditColorLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Note Color:"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/viewCalEditColorPreview"
+                android:layout_width="28dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="8dp"
+                android:background="#E53935" />
+
+            <TextView
+                android:id="@+id/tvCalEditColorHex"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="#E53935"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnCalEditCustomColor"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="0dp"
+                android:text="Custom RGB"
+                android:textAllCaps="false"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Preset Color Swatches Row -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/llCalEditSwatches"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Done CheckBox -->
+        <CheckBox
+            android:id="@+id/cbCalNoteDone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Mark as done (completed)"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+</ScrollView>

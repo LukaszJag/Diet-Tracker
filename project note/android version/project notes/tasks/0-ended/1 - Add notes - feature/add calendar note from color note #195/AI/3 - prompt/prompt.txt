@@ -1,0 +1,60 @@
+error after run script:
+
+
+PowerShell Extension v2025.4.0
+Copyright (c) Microsoft Corporation.
+
+https://aka.ms/vscode-powershell
+Type 'help' to get help.
+
+PS F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker> 
+PS F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker> . 'F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\apply_timestamps_and_timers.ps1'
+Applying Daily Stats Timestamps, Timers, Section Colors & Azure Sync...
+Backup directory: F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\backup_20261228_030859
+[OK] create_daily_stats_timestamps_and_timers.sql
+[OK] main\AndroidManifest.xml
+[OK] main\res\values\colors.xml
+[OK] main\res\layouts\main\layout\main_window.xml
+[OK] main\res\layout\activity_settings.xml
+[OK] main\res\layout\activity_timer_settings.xml
+[OK] main\res\layout\activity_timers.xml
+[OK] main\res\layout\item_timer_card.xml
+[OK] main\res\layout\dialog_start_timer.xml
+[OK] main\res\layout\activity_daily_stats.xml
+[OK] main\res\layout\dialog_add_learning_time.xml
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\TimeStampInterval.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\learning\LearningMetric.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\learning\LearningExcelTable.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\general\GeneralStatsSyncHelper.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\timer\TimerSegment.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\timer\TimerSession.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\timer\TimerManager.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\gui\timers\TimerCircleView.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\gui\settings\TimerSettingsActivity.java
+[OK] main\java\com\lukaszjag\diet_tracker_android\gui\timers\TimersActivity.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\tools\settings\AppColorConfig.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\tools\theme\ThemeHelper.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\gui\settings\SettingsActivity.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\gui\main\MainActivity.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\cloud\DailyStatsQueryMaker.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\tools\daily_stats_tools\cloud\DailyStatsAzureSync.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\gui\daily_stats\LearningExcelAdapter.java
+[PATCH] main\java\com\lukaszjag\diet_tracker_android\gui\daily_stats\DailyStatsActivity.java
+[PATCH] test\java\com\lukaszjag\diet_tracker_android\DailyStatsToolsTest.java
+
+ALL PART 2 CHANGES APPLIED SUCCESSFULLY!
+Backups saved in: F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\backup_20261228_030859
+Optional manual SQL file (also auto-created at runtime): F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\create_daily_stats_timestamps_and_timers.sql
+PS F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker> 
+PS F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker> . 'F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\apply_calendar_notes_feature.ps1'
+Using project src root: F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\app\src
+Backup directory: F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\backup_calendar_notes_20261228_041907
+[PATCH] main\AndroidManifest.xml
+[PATCH] main\res\layouts\main\layout\main_window.xml
+Exception: F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current\apply_calendar_notes_feature.ps1:198:13
+Line |
+ 198 |              throw "Could not find dailyStatsButton listener anchor in …
+     |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Could not find dailyStatsButton listener anchor in main\java\com\lukaszjag\diet_tracker_android\gui\main\MainActivity.java
+PS F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker> 
+

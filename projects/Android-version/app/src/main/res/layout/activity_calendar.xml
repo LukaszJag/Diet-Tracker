@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/calNotesRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Top Toolbar -->
+        <LinearLayout
+            android:id="@+id/calNotesToolbar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="#1F1F1F"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <Button
+                android:id="@+id/btnCalendarBack"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="&#x2190;"
+                android:textColor="#E8E8E8"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
+
+            <TextView
+                android:id="@+id/tvCalendarToolbarTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="Calendar"
+                android:textColor="#E8E8E8"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCalendarToday"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="0dp"
+                android:text="Today"
+                android:textAllCaps="false"
+                android:textColor="#E8E8E8"
+                android:textSize="12sp"
+                app:backgroundTint="@null" />
+
+            <Button
+                android:id="@+id/btnCalendarMenu"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="38dp"
+                android:layout_height="40dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="&#x22EE;"
+                android:textColor="#E8E8E8"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
+        </LinearLayout>
+
+        <!-- Month Navigation Bar -->
+        <LinearLayout
+            android:id="@+id/calNotesMonthBar"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:background="#2B2B2B"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <Button
+                android:id="@+id/btnCalendarPrevMonth"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="60dp"
+                android:layout_height="32dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="&#x25B2;"
+                android:textColor="#D8D8D8"
+                android:textSize="12sp"
+                app:backgroundTint="@null" />
+
+            <TextView
+                android:id="@+id/tvCalendarMonthYear"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="December 2026"
+                android:textColor="#D8D8D8"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCalendarNextMonth"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="60dp"
+                android:layout_height="32dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="&#x25BC;"
+                android:textColor="#D8D8D8"
+                android:textSize="12sp"
+                app:backgroundTint="@null" />
+        </LinearLayout>
+
+        <!-- Weekday Headers Row -->
+        <LinearLayout
+            android:id="@+id/calNotesWeekdayBar"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:background="#000000"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:weightSum="7">
+
+            <TextView
+                android:id="@+id/tvWeekdayMon"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="MON"
+                android:textColor="#A0A0A0"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvWeekdayTue"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="TUE"
+                android:textColor="#A0A0A0"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvWeekdayWed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="WED"
+                android:textColor="#A0A0A0"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvWeekdayThu"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="THU"
+                android:textColor="#A0A0A0"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvWeekdayFri"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="FRI"
+                android:textColor="#A0A0A0"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvWeekdaySat"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="SAT"
+                android:textColor="#29B6F6"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvWeekdaySun"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="4dp"
+                android:text="SUN"
+                android:textColor="#E53935"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/calNotesTopDivider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#282828" />
+
+        <!-- 6x7 Calendar Grid -->
+        <LinearLayout
+            android:id="@+id/calNotesGridContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical" />
+    </LinearLayout>
+
+    <!-- Floating + Button -->
+    <Button
+        android:id="@+id/btnCalendarFabAdd"
+        style="?android:attr/buttonStyleSmall"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="16dp"
+        android:elevation="6dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:padding="0dp"
+        android:text="+"
+        android:textColor="#111111"
+        android:textSize="24sp"
+        app:backgroundTint="@null" />
+
+</FrameLayout>

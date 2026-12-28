@@ -1,0 +1,2590 @@
+Below is the complete implementation of the **Calendar Notes** feature matching your screenshots and requirements:
+
+- **Main Window entry point (`Calendar`)**: A dedicated **Calendar** section and button added to `main_window.xml` and wired in `MainActivity.java` & `ThemeHelper.java`.
+- **Full-screen Calendar Grid (`CalendarActivity`)**:
+  - Month navigation (`▲` / `▼` and clickable month/year picker), `Today` shortcut, and menu (`Search`, `UI Style`, `Sync with Azure Now`, `Upload All Local Notes`).
+  - Monday-first 6×7 calendar grid with dimmed outside-month days, `SAT` in blue, `SUN` in red, today highlighted with a blue border, and bottom-right colored squares for notes on each day (solid filled squares for active notes, hollow outlined squares for completed/done notes).
+  - Floating `+` button in the bottom-right corner to add a note quickly.
+- **Day Notes Popup Dialog**:
+  - Clicking any day opens the centered dialog (`Wed, December 9`) with `<` and `>` previous/next-day arrows, scrollable list of that day's notes (left colored vertical strip, note text + optional description, quick 1-tap color swatch button, vertical divider, delete `✕` button), and bottom `Add` button.
+- **Add / Edit Note & Color Selection**:
+  - Supports title, optional time (manual or `MaterialTimePicker` range/single time), optional description, **9 ColorNote-style preset color swatches + full RGB/HSV Custom Color Picker** (reusing `dialog_color_picker.xml`), and Done checkbox.
+- **Azure SQL Database Integration (`[diet_tracker_schema].[calendar_notes]`)**:
+  - Auto-creates `[diet_tracker_schema].[calendar_notes]` automatically if missing (`CalendarNotesQueryMaker.ensureCalendarNotesSchemaQuery()`), persists notes locally in `filesDir/calendar_notes/calendar_notes.json` for instant offline-capable UX, and syncs creates/updates/color changes/done toggles/deletes via `MERGE` and soft-delete tombstones (`is_deleted` + `client_updated_ms`).
+
+---
+
+## 1. Summary of Every Code Change
+
+### Modified Existing Files
+1. **`app\src\main\AndroidManifest.xml`**
+   - Registers `.gui.calendar.CalendarActivity`.
+2. **`app\src\main\res\layouts\main\layout\main_window.xml`**
+   - Adds `sectionCalendar` (with `"Calendar"` title, divider, and `calendarButton`) right under the `Notes` section.
+3. **`app\src\main\java\com\lukaszjag\diet_tracker_android\gui\main\MainActivity.java`**
+   - Adds `calendarButton` binding and click listener to launch `CalendarActivity`, and calls `CalendarNotesAzureSync.ensureSchemaOnce(this)` on startup.
+4. **`app\src\main\java\com\lukaszjag\diet_tracker_android\tools\theme\ThemeHelper.java`**
+   - Adds `R.id.sectionCalendar` to `sectionIds` in `applyMainActivityTheme` so the new Calendar card inherits dynamic app theme colors.
+
+### New Files Added
+5. **`tools\calendar_tools\CalendarNote.java`**: Data model (`id`, `date`, `title`, `description`, `timeText`, `colorHex`, `done`, `sortOrder`, `deleted`, `clientUpdatedMs`), preset color palette, display formatting, and JSON serialization.
+6. **`tools\calendar_tools\CalendarNotesStorage.java`**: Thread-safe local JSON storage, dirty-ID tracking for offline sync, UI style preference (`Dark ColorNote` default / `App Theme`), last-used color preference, search, and cloud merge logic.
+7. **`tools\calendar_tools\cloud\CalendarNotesQueryMaker.java`**: T-SQL query generator for `[diet_tracker_schema].[calendar_notes]` (`ensureCalendarNotesSchemaQuery`, `upsertNoteQuery`, `upsertMultipleNotesQuery`, `getAllNotesQuery`).
+8. **`tools\calendar_tools\cloud\CalendarNotesAzureSync.java`**: Azure SQL sync manager (`ensureSchemaOnce`, `pushNote` with automatic schema-retry, `pushDirtyNotes`, `pullFromAzure`, `syncNow`, `uploadAllLocalNotes`).
+9. **`gui\calendar\CalendarActivity.java`**: Full Calendar UI, Day Notes popup dialog, Add/Edit Note dialog, quick color picker, custom HSV/HEX color picker, month/year jump dialog, and global calendar note search.
+10. **`res\layout\activity_calendar.xml`**: Main Calendar screen layout with toolbar, month bar, `MON..SUN` header, 6×7 grid container, and floating `+` button.
+11. **`res\layout\item_calendar_note_day_cell.xml`**: Day cell layout with top-left day number and bottom-right note color square indicators.
+12. **`res\layout\dialog_calendar_day_notes.xml`**: Centered Day Notes popup dialog matching Screenshots 2 & 3 (`<` date `>`, scrollable notes list, bottom `Add` button).
+13. **`res\layout\item_calendar_day_note.xml`**: Single note row inside the Day popup (left color bar, text, quick color swatch, `|` divider, `✕` delete button).
+14. **`res\layout\dialog_calendar_note_edit.xml`**: Add/Edit note dialog with time picker helper, title, description, preset swatches + custom color picker, and Done checkbox.
+15. **`test\java\com\lukaszjag\diet_tracker_android\CalendarNotesTest.java`**: JVM unit tests verifying `CalendarNote` serialization/formatting and `CalendarNotesQueryMaker` T-SQL generation.
+
+---
+
+## 2. Full Content of Modified Files
+
+### `app\src\main\AndroidManifest.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Diettrackerandroid">
+
+        <activity
+            android:name=".gui.diet.day_data_view.DayData"
+            android:exported="false" />
+
+        <activity
+            android:name=".gui.main.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".gui.diet.AddProductActivity"
+            android:exported="false"
+            android:label="Add New Product" />
+
+        <activity
+            android:name=".gui.settings.SettingsActivity"
+            android:exported="false"
+            android:label="Settings" />
+
+        <activity
+            android:name=".gui.settings.AllColorsSettingsActivity"
+            android:exported="false"
+            android:label="All App Colors" />
+
+        <activity
+            android:name=".gui.settings.TimerSettingsActivity"
+            android:exported="false"
+            android:label="Timer Section Colors" />
+
+        <activity
+            android:name=".gui.settings.NotesSettingsActivity"
+            android:exported="false"
+            android:label="Notes Settings" />
+
+        <activity
+            android:name=".gui.settings.NotesUrgencySettingsActivity"
+            android:exported="false"
+            android:label="Notes Urgency Values" />
+
+        <activity
+            android:name=".gui.settings.NotesUiSettingsActivity"
+            android:exported="false"
+            android:label="Notes UI &amp; CheckBox Sizes" />
+
+        <activity
+            android:name=".gui.diet.GetProductData"
+            android:exported="true" />
+
+        <activity
+            android:name=".gui.notes.Notes"
+            android:exported="true" />
+
+        <activity
+            android:name=".gui.notes.NotesHistory"
+            android:exported="false"
+            android:label="Notes History" />
+
+        <!-- App Settings Activity -->
+        <activity
+            android:name=".gui.settings.AppSettingsActivity"
+            android:exported="false"
+            android:label="Settings" />
+
+        <activity
+            android:name=".tools.widget.WidgetColorSettingsActivity"
+            android:exported="false"
+            android:label="Widget Color Settings" />
+
+        <receiver
+            android:name="com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.lukaszjag.diet_tracker_android.ACTION_WIDGET_REFRESH" />
+                <action android:name="com.lukaszjag.diet_tracker_android.ACTION_WIDGET_PREV_DAY" />
+                <action android:name="com.lukaszjag.diet_tracker_android.ACTION_WIDGET_NEXT_DAY" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/diet_widget_info" />
+        </receiver>
+
+        <service
+            android:name="com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <activity
+            android:name=".gui.daily_stats.DailyStatsActivity"
+            android:exported="false"
+            android:label="Daily stats" />
+
+        <activity
+            android:name=".gui.timers.TimersActivity"
+            android:exported="false"
+            android:label="Timers" />
+
+        <activity
+            android:name=".gui.calendar.CalendarActivity"
+            android:exported="false"
+            android:label="Calendar" />
+
+    </application>
+
+</manifest>
+```
+
+### `app\src\main\res\layouts\main\layout\main_window.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F5F5">
+
+    <TextView
+        android:id="@+id/headerTitle"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="#4253a6"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:text="Welcome to Diet tracker"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/headerTitle">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- SECTION 1: DIET -->
+            <LinearLayout
+                android:id="@+id/sectionDiet"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Diet"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/addMealButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/add_meal_button"
+                    android:text="Add meal"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/addProductButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/buttons_main"
+                    android:text="Add new product"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/getDayDataButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/get_day_data"
+                    android:text="Get day data"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+
+            <!-- SECTION 2: NOTES -->
+            <LinearLayout
+                android:id="@+id/sectionNotes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Notes"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/noteTaskButtonButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/note_task_button"
+                    android:text="Note - tasks"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/notesHistoryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/buttons_main"
+                    android:text="Notes History"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+
+            <!-- SECTION 3: CALENDAR -->
+            <LinearLayout
+                android:id="@+id/sectionCalendar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Calendar"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/calendarButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/buttons_main"
+                    android:text="Calendar"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+
+            <!-- SECTION 4: DAILY STATS -->
+            <LinearLayout
+                android:id="@+id/sectionDailyStats"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Daily stats"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/dailyStatsButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/buttons_main"
+                    android:text="Daily stats"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+
+            <!-- SECTION 5: TIMERS -->
+            <LinearLayout
+                android:id="@+id/sectionTimers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Timers"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/timersButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/buttons_main"
+                    android:text="Timers"
+                    app:backgroundTint="@null" />
+
+                <LinearLayout
+                    android:id="@+id/llMainTimersContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- SECTION 6: SETTINGS -->
+            <LinearLayout
+                android:id="@+id/sectionSettings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Settings"
+                    android:textColor="#222222"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#E0E0E0" />
+
+                <Button
+                    android:id="@+id/settingsButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/buttons_main"
+                    android:text="Settings"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
+```
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\gui\main\MainActivity.java`
+```java
+package com.lukaszjag.diet_tracker_android.gui.main;
+
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.gui.calendar.CalendarActivity;
+import com.lukaszjag.diet_tracker_android.gui.daily_stats.DailyStatsActivity;
+import com.lukaszjag.diet_tracker_android.gui.timers.TimersActivity;
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.cloud.CalendarNotesAzureSync;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.gui.diet.AddProductActivity;
+import com.lukaszjag.diet_tracker_android.gui.diet.GetProductData;
+import com.lukaszjag.diet_tracker_android.gui.diet.day_data_view.DayData;
+import com.lukaszjag.diet_tracker_android.gui.notes.Notes;
+import com.lukaszjag.diet_tracker_android.gui.notes.NotesHistory;
+import com.lukaszjag.diet_tracker_android.gui.settings.SettingsActivity;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
+import com.lukaszjag.diet_tracker_android.tools.widget.DietWidgetProvider;
+
+import java.util.List;
+
+public class MainActivity extends AppCompatActivity {
+
+    // Diet
+    private Button addMealButton;
+    private Button addProductButton;
+    private Button getDayDataButton;
+
+    // Notes
+    private Button noteTasksButton;
+    private Button notesHistoryButton;
+
+    // Calendar
+    private Button calendarButton;
+
+    // Daily stats
+    private Button dailyStatsButton;
+
+    // Timers
+    private Button timersButton;
+    private LinearLayout llMainTimersContainer;
+    private final Handler timerTickHandler = new Handler(Looper.getMainLooper());
+    private String lastTimerListSignature = "";
+    private final Runnable timerTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            refreshMainTimersSection();
+            timerTickHandler.postDelayed(this, 500L);
+        }
+    };
+
+    // Settings
+    private Button settingsButton;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.main_window);
+
+        setupUIComponents();
+        addListeners();
+        ThemeHelper.applyMainActivityTheme(this);
+
+        TimerManager.ensureSchemaOnce(this);
+        CalendarNotesAzureSync.ensureSchemaOnce(this);
+        TimerManager.pullTimersFromAzure(this, updated -> runOnUiThread(() -> {
+            if (updated) {
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            }
+        }));
+
+        AppSettings.syncFromAzure(this, success -> runOnUiThread(() -> {
+            if (success) {
+                ThemeHelper.applyMainActivityTheme(MainActivity.this);
+                DietWidgetProvider.forceWidgetUpdate(MainActivity.this);
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applyMainActivityTheme(this);
+        lastTimerListSignature = "";
+        timerTickHandler.removeCallbacks(timerTickRunnable);
+        timerTickHandler.post(timerTickRunnable);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        timerTickHandler.removeCallbacks(timerTickRunnable);
+    }
+
+    private void setupUIComponents() {
+        // Diet
+        addMealButton = findViewById(R.id.addMealButton);
+        addProductButton = findViewById(R.id.addProductButton);
+        getDayDataButton = findViewById(R.id.getDayDataButton);
+
+        // Notes
+        noteTasksButton = findViewById(R.id.noteTaskButtonButton);
+        notesHistoryButton = findViewById(R.id.notesHistoryButton);
+
+        // Calendar
+        calendarButton = findViewById(R.id.calendarButton);
+
+        // Daily stats
+        dailyStatsButton = findViewById(R.id.dailyStatsButton);
+
+        // Timers
+        timersButton = findViewById(R.id.timersButton);
+        llMainTimersContainer = findViewById(R.id.llMainTimersContainer);
+
+        // Settings
+        settingsButton = findViewById(R.id.settingsButton);
+    }
+
+    private void addListeners() {
+        // Diet
+        addMealButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, GetProductData.class);
+            startActivity(intent);
+        });
+
+        getDayDataButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, DayData.class);
+            startActivity(intent);
+        });
+
+        // Notes
+        noteTasksButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, Notes.class);
+            startActivity(intent);
+        });
+
+        notesHistoryButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, NotesHistory.class);
+            startActivity(intent);
+        });
+
+        // Calendar
+        if (calendarButton != null) {
+            calendarButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, CalendarActivity.class);
+                startActivity(intent);
+            });
+        }
+
+        // Daily stats
+        if (dailyStatsButton != null) {
+            dailyStatsButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, DailyStatsActivity.class);
+                startActivity(intent);
+            });
+        }
+
+        // Timers
+        if (timersButton != null) {
+            timersButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, TimersActivity.class);
+                startActivity(intent);
+            });
+        }
+
+        addProductButton.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, AddProductActivity.class);
+            startActivity(intent);
+        });
+
+        // Settings
+        if (settingsButton != null) {
+            settingsButton.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, SettingsActivity.class);
+                startActivity(intent);
+            });
+        }
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_main, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.action_settings) {
+            startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private void refreshMainTimersSection() {
+        if (llMainTimersContainer == null) return;
+        List<TimerSession> timers = TimerManager.getTimers(this);
+
+        if (timersButton != null) {
+            timersButton.setText(timers.isEmpty() ? "Timers" : "Timers (" + timers.size() + " active)");
+        }
+
+        StringBuilder sig = new StringBuilder();
+        for (TimerSession s : timers) {
+            sig.append(s.getId()).append(':').append(s.isRunning()).append(':')
+               .append(s.getCompletedSegments().size()).append(':')
+               .append(TimerManager.getSectionTimerColor(this, s.getSection())).append(';');
+        }
+        String nextSig = sig.toString();
+
+        if (!nextSig.equals(lastTimerListSignature)) {
+            lastTimerListSignature = nextSig;
+            rebuildMainTimersRows(timers);
+        }
+
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < timers.size() && i < llMainTimersContainer.getChildCount(); i++) {
+            View row = llMainTimersContainer.getChildAt(i);
+            TimerSession s = timers.get(i);
+            TextView tvClock = row.findViewWithTag("clock");
+            TextView tvSub = row.findViewWithTag("sub");
+            if (tvClock != null) tvClock.setText(s.getDisplayClockText(now));
+            if (tvSub != null) {
+                int grps = s.getCompletedSegments().size() + (s.isRunning() ? 1 : 0);
+                tvSub.setText(s.getSection().getDisplayName()
+                        + " \u2022 Start: " + s.getStartHHmm()
+                        + (grps > 1 ? " (" + grps + " grp)" : ""));
+            }
+        }
+    }
+
+    private void rebuildMainTimersRows(List<TimerSession> timers) {
+        llMainTimersContainer.removeAllViews();
+        if (timers.isEmpty()) {
+            llMainTimersContainer.setVisibility(View.GONE);
+            return;
+        }
+        llMainTimersContainer.setVisibility(View.VISIBLE);
+
+        int cardBg = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SCREEN_BG);
+        int primaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        float density = getResources().getDisplayMetrics().density;
+        int pad8 = Math.round(8 * density);
+
+        for (TimerSession s : timers) {
+            int secColor = TimerManager.getSectionTimerColor(this, s.getSection());
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(pad8, pad8, pad8, pad8);
+
+            GradientDrawable gd = new GradientDrawable();
+            gd.setCornerRadius(8 * density);
+            gd.setColor(cardBg);
+            gd.setStroke(Math.round(1.5f * density), secColor);
+            row.setBackground(gd);
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = Math.round(6 * density);
+            row.setLayoutParams(rowLp);
+
+            View dot = new View(this);
+            GradientDrawable dotGd = new GradientDrawable();
+            dotGd.setColor(secColor);
+            dotGd.setCornerRadius(4 * density);
+            dot.setBackground(dotGd);
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
+                    Math.round(6 * density), Math.round(32 * density));
+            dotLp.rightMargin = Math.round(8 * density);
+            dot.setLayoutParams(dotLp);
+            row.addView(dot);
+
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvName = new TextView(this);
+            tvName.setText(s.getTitle());
+            tvName.setTextColor(primaryText);
+            tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            tvName.setTypeface(null, Typeface.BOLD);
+            tvName.setMaxLines(1);
+            textCol.addView(tvName);
+
+            TextView tvSub = new TextView(this);
+            tvSub.setTag("sub");
+            tvSub.setTextColor(secondaryText);
+            tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            textCol.addView(tvSub);
+
+            row.addView(textCol);
+
+            TextView tvClock = new TextView(this);
+            tvClock.setTag("clock");
+            tvClock.setTextColor(secColor);
+            tvClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            tvClock.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            tvClock.setPadding(Math.round(6 * density), 0, Math.round(8 * density), 0);
+            row.addView(tvClock);
+
+            Button btnToggle = new Button(this);
+            btnToggle.setText(s.isRunning() ? "||" : "\u25B6");
+            btnToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            btnToggle.setMinWidth(0);
+            btnToggle.setMinimumWidth(0);
+            btnToggle.setMinHeight(0);
+            btnToggle.setMinimumHeight(0);
+            btnToggle.setPadding(0, 0, 0, 0);
+            GradientDrawable tGd = new GradientDrawable();
+            tGd.setColor(secColor);
+            tGd.setCornerRadius(6 * density);
+            btnToggle.setBackgroundTintList(null);
+            btnToggle.setBackground(tGd);
+            btnToggle.setTextColor(Color.WHITE);
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                    Math.round(32 * density), Math.round(30 * density));
+            tLp.rightMargin = Math.round(4 * density);
+            btnToggle.setLayoutParams(tLp);
+            btnToggle.setOnClickListener(v -> {
+                TimerManager.togglePauseResume(this, s.getId());
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            });
+            row.addView(btnToggle);
+
+            Button btnStop = new Button(this);
+            btnStop.setText("\u25A0");
+            btnStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            btnStop.setMinWidth(0);
+            btnStop.setMinimumWidth(0);
+            btnStop.setMinHeight(0);
+            btnStop.setMinimumHeight(0);
+            btnStop.setPadding(0, 0, 0, 0);
+            GradientDrawable sGd = new GradientDrawable();
+            sGd.setColor(AppSettings.getAppColorByKey(this, AppColorConfig.KEY_BTN_DELETE));
+            sGd.setCornerRadius(6 * density);
+            btnStop.setBackgroundTintList(null);
+            btnStop.setBackground(sGd);
+            btnStop.setTextColor(Color.WHITE);
+            btnStop.setLayoutParams(new LinearLayout.LayoutParams(
+                    Math.round(30 * density), Math.round(30 * density)));
+            btnStop.setOnClickListener(v -> {
+                TimerManager.StopSaveResult res = TimerManager.stopAndSaveTimer(
+                        this, s.getId(), null, null, null, null, null, null, null);
+                if (res != null) {
+                    Toast.makeText(this, "Saved " + StatsDurationParser.formatMinutes(res.totalMinutes)
+                            + " to " + res.targetLabel, Toast.LENGTH_SHORT).show();
+                }
+                lastTimerListSignature = "";
+                refreshMainTimersSection();
+            });
+            row.addView(btnStop);
+
+            row.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, TimersActivity.class);
+                intent.putExtra(TimersActivity.EXTRA_FOCUS_TIMER_ID, s.getId());
+                startActivity(intent);
+            });
+
+            llMainTimersContainer.addView(row);
+        }
+    }
+}
+```
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\tools\theme\ThemeHelper.java`
+*(Same as existing file, with `R.id.sectionCalendar` added to `sectionIds` in `applyMainActivityTheme` — full content below)*:
+```java
+package com.lukaszjag.diet_tracker_android.tools.theme;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.Toolbar;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.widget.CompoundButtonCompat;
+
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+
+public class ThemeHelper {
+
+    /**
+     * Traverses the current Activity's view hierarchy and updates all Button backgrounds.
+     */
+    public static void applyButtonTheme(Activity activity) {
+        if (activity == null) return;
+        int buttonColor = AppSettings.getButtonColor(activity);
+        View root = activity.findViewById(android.R.id.content);
+        if (root != null) {
+            applyThemeToViewHierarchy(root, buttonColor);
+        }
+    }
+
+    public static void applyThemeToViewHierarchy(View view, int color) {
+        if (view == null) return;
+        if (view instanceof Button) {
+            int id = view.getId();
+            if (isColorPresetSwatchButton(id)) {
+                return;
+            }
+            if (id == R.id.dialogBtnMarkAsDone) {
+                applyColorToButton((Button) view,
+                        AppSettings.getAppColorByKey(view.getContext(), AppColorConfig.KEY_BTN_DONE));
+                return;
+            }
+            if (id == R.id.dialogBtnDelete || id == R.id.editDeleteButton) {
+                applyColorToButton((Button) view,
+                        AppSettings.getAppColorByKey(view.getContext(), AppColorConfig.KEY_BTN_DELETE));
+                return;
+            }
+            applyColorToButton((Button) view, color);
+        } else if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                applyThemeToViewHierarchy(vg.getChildAt(i), color);
+            }
+        }
+    }
+
+    private static boolean isColorPresetSwatchButton(int id) {
+        return id == R.id.btnPresetNavy || id == R.id.btnPresetGreen || id == R.id.btnPresetBlue
+                || id == R.id.btnPresetPurple || id == R.id.btnPresetRed || id == R.id.btnPresetDark
+                || id == R.id.hmPresetGreen || id == R.id.hmPresetBlue || id == R.id.hmPresetOrange
+                || id == R.id.hmPresetPurple || id == R.id.hmPresetRed
+                || id == R.id.presetWhite || id == R.id.presetDark
+                || id == R.id.presetAmoled || id == R.id.presetBlue;
+    }
+
+    public static void applyColorToButton(Button button, int color) {
+        if (button == null) return;
+        Drawable bg = button.getBackground();
+        if (bg != null) {
+            bg.mutate().setColorFilter(color, PorterDuff.Mode.SRC_IN);
+        } else {
+            button.setBackgroundColor(color);
+        }
+
+        // Maintain high contrast text (white or black depending on color darkness)
+        double darkness = 1 - (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255;
+        button.setTextColor(darkness > 0.4 ? Color.WHITE : Color.BLACK);
+    }
+
+    public static void applyCheckBoxColors(CheckBox cb, int textColor, int tintColor) {
+        if (cb == null) return;
+        cb.setTextColor(textColor);
+        CompoundButtonCompat.setButtonTintList(cb, ColorStateList.valueOf(tintColor));
+    }
+
+    public static void applyEditTextColors(EditText et, int textColor, int hintColor, int underlineColor) {
+        if (et == null) return;
+        et.setTextColor(textColor);
+        et.setHintTextColor(hintColor);
+        et.setBackgroundTintList(ColorStateList.valueOf(underlineColor));
+    }
+
+    public static int ensureContrastOnNoteBg(int desiredColor, boolean isDarkBg) {
+        if (!isDarkBg) return desiredColor;
+        double textDarkness = 1 - (0.299 * Color.red(desiredColor) + 0.587 * Color.green(desiredColor) + 0.114 * Color.blue(desiredColor)) / 255.0;
+        if (textDarkness > 0.55) {
+            return ColorUtils.blendARGB(desiredColor, Color.WHITE, 0.72f);
+        }
+        return desiredColor;
+    }
+
+    private static View getActivityContentRoot(Activity activity) {
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        if (content != null && content.getChildCount() > 0) {
+            return content.getChildAt(0);
+        }
+        return null;
+    }
+
+    public static void applyMainActivityTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int screenBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SCREEN_BG);
+        int cardBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_CARD_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int dividerColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIVIDER);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) root.setBackgroundColor(screenBg);
+
+        TextView headerTitle = activity.findViewById(R.id.headerTitle);
+        if (headerTitle != null) {
+            headerTitle.setBackgroundColor(headerBg);
+            headerTitle.setTextColor(headerText);
+        }
+
+        int[] sectionIds = {R.id.sectionDiet, R.id.sectionNotes, R.id.sectionCalendar, R.id.sectionDailyStats, R.id.sectionTimers, R.id.sectionSettings};
+        for (int id : sectionIds) {
+            View sec = activity.findViewById(id);
+            if (sec instanceof ViewGroup) {
+                sec.setBackgroundColor(cardBg);
+                ViewGroup vg = (ViewGroup) sec;
+                if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof TextView) {
+                    ((TextView) vg.getChildAt(0)).setTextColor(primaryText);
+                }
+                if (vg.getChildCount() > 1) {
+                    vg.getChildAt(1).setBackgroundColor(dividerColor);
+                }
+            }
+        }
+    }
+
+    public static void applyNotesScreenTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int screenBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SCREEN_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int filterBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_NOTES_FILTER_BG);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_ACCENT);
+        int countText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_NOTES_COUNT_TEXT);
+        int cbTint = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_NOTES_CHECKBOX_TINT);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) root.setBackgroundColor(screenBg);
+
+        Toolbar toolbar = activity.findViewById(R.id.toolbar2);
+        if (toolbar != null) toolbar.setBackgroundColor(headerBg);
+
+        TextView tvTitle = activity.findViewById(R.id.tvToolbarTitle);
+        if (tvTitle != null) tvTitle.setTextColor(headerText);
+
+        View filterLayout = activity.findViewById(R.id.filterLayout);
+        if (filterLayout != null) filterLayout.setBackgroundColor(filterBg);
+
+        int[] labelIds = {R.id.tvFilterByLabel, R.id.tvDateFilterLabel, R.id.tvHideSectionLabel, R.id.tvUrgencyFilterLabel, R.id.tvSortByLabel};
+        for (int id : labelIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(secondaryText);
+        }
+
+        TextView tvCount = activity.findViewById(R.id.tvNotesCount);
+        if (tvCount != null) tvCount.setTextColor(countText);
+
+        applyEditTextColors(activity.findViewById(R.id.filterTitle), primaryText, secondaryText, accent);
+        applyEditTextColors(activity.findViewById(R.id.filterSubtitle), primaryText, secondaryText, accent);
+
+        int[] cbIds = {
+                R.id.filterCbLearning, R.id.filterCbGeneral, R.id.filterCbToday,
+                R.id.filterCbToBuy, R.id.filterCbWeekly, R.id.filterCbMonthly,
+                R.id.hideCbSection1, R.id.hideCbSection2, R.id.hideCbSection3, R.id.hideCbSection4
+        };
+        for (int id : cbIds) {
+            applyCheckBoxColors(activity.findViewById(id), primaryText, cbTint);
+        }
+    }
+
+    public static void applyNotesHistoryTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int screenBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SCREEN_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int filterBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_NOTES_FILTER_BG);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_ACCENT);
+        int cbTint = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_NOTES_CHECKBOX_TINT);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) root.setBackgroundColor(screenBg);
+
+        Toolbar toolbar = activity.findViewById(R.id.toolbarHistory);
+        if (toolbar != null) toolbar.setBackgroundColor(headerBg);
+
+        TextView tvTitle = activity.findViewById(R.id.tvHistoryToolbarTitle);
+        if (tvTitle != null) tvTitle.setTextColor(headerText);
+
+        View filterLayout = activity.findViewById(R.id.filterLayoutHistory);
+        if (filterLayout != null) filterLayout.setBackgroundColor(filterBg);
+
+        int[] labelIds = {
+                R.id.tvHistoryFilterByLabel, R.id.tvHistoryStatusLabel,
+                R.id.tvHistoryHideSectionLabel, R.id.tvHistoryUrgencyLabel, R.id.tvHistorySortByLabel
+        };
+        for (int id : labelIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(secondaryText);
+        }
+
+        applyEditTextColors(activity.findViewById(R.id.historyFilterTitle), primaryText, secondaryText, accent);
+        applyEditTextColors(activity.findViewById(R.id.historyFilterSubtitle), primaryText, secondaryText, accent);
+
+        int[] cbIds = {
+                R.id.historyFilterCbLearning, R.id.historyFilterCbGeneral, R.id.historyFilterCbToday,
+                R.id.historyFilterCbToBuy, R.id.historyFilterCbWeekly, R.id.historyFilterCbMonthly,
+                R.id.historyHideCbSection1, R.id.historyHideCbSection2,
+                R.id.historyHideCbSection3, R.id.historyHideCbSection4
+        };
+        for (int id : cbIds) {
+            applyCheckBoxColors(activity.findViewById(id), primaryText, cbTint);
+        }
+    }
+
+    public static void applyNoteDialogTheme(AlertDialog dialog, View dialogView) {
+        if (dialogView == null) return;
+        Context ctx = dialogView.getContext();
+
+        int cardBg = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_CARD_BG);
+        int primaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_ACCENT);
+        int btnColor = AppSettings.getButtonColor(ctx);
+        int doneColor = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_BTN_DONE);
+        int deleteColor = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_BTN_DELETE);
+        int cbTint = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_NOTES_CHECKBOX_TINT);
+
+        dialogView.setBackgroundColor(cardBg);
+
+        TextView headerTv = dialogView.findViewById(R.id.dialogHeaderTitle);
+        if (headerTv != null) headerTv.setTextColor(primaryText);
+
+        TextView urgencyLabel = dialogView.findViewById(R.id.tvDialogUrgencyLabel);
+        if (urgencyLabel != null) urgencyLabel.setTextColor(secondaryText);
+
+        applyEditTextColors(dialogView.findViewById(R.id.dialogTitle), primaryText, secondaryText, accent);
+        applyEditTextColors(dialogView.findViewById(R.id.dialogSubtitle), primaryText, secondaryText, accent);
+        applyEditTextColors(dialogView.findViewById(R.id.dialogDescription), primaryText, secondaryText, accent);
+        applyEditTextColors(dialogView.findViewById(R.id.dialogDeadline), primaryText, secondaryText, accent);
+
+        View grid = dialogView.findViewById(R.id.gridview);
+        if (grid instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) grid;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (vg.getChildAt(i) instanceof TextView) {
+                    ((TextView) vg.getChildAt(i)).setTextColor(secondaryText);
+                }
+            }
+        }
+
+        int[] cbIds = {
+                R.id.dialogCbLearning, R.id.dialogCbGeneral, R.id.dialogCbToday,
+                R.id.dialogCbToBuy, R.id.dialogCbWeekly, R.id.dialogCbMonthly
+        };
+        for (int id : cbIds) {
+            applyCheckBoxColors(dialogView.findViewById(id), primaryText, cbTint);
+        }
+
+        applyColorToButton(dialogView.findViewById(R.id.pickDaedlineButton), btnColor);
+        applyColorToButton(dialogView.findViewById(R.id.dialogBtnMarkAsDone), doneColor);
+        applyColorToButton(dialogView.findViewById(R.id.dialogBtnDelete), deleteColor);
+
+        if (dialog != null) {
+            styleAlertDialog(dialog);
+        }
+    }
+
+    public static void applyDayDataTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int dietBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SCREEN_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int summaryBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SUMMARY_BG);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
+        int kcalColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_KCAL);
+        int protColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_PROTEIN);
+        int fatColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_FAT);
+        int carbColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_CARBS);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) root.setBackgroundColor(dietBg);
+
+        Toolbar toolbar = activity.findViewById(R.id.toolbar);
+        if (toolbar != null) toolbar.setBackgroundColor(headerBg);
+
+        TextView dateTv = activity.findViewById(R.id.dateTextView);
+        if (dateTv != null) dateTv.setTextColor(headerText);
+
+        TextView dayNameTv = activity.findViewById(R.id.dayNameTextView);
+        if (dayNameTv != null) dayNameTv.setTextColor(ColorUtils.setAlphaComponent(headerText, 210));
+
+        View summaryLayout = activity.findViewById(R.id.summaryLayout);
+        if (summaryLayout instanceof ViewGroup) {
+            summaryLayout.setBackgroundColor(summaryBg);
+            ViewGroup vg = (ViewGroup) summaryLayout;
+            if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof TextView) {
+                ((TextView) vg.getChildAt(0)).setTextColor(primaryText);
+            }
+        }
+
+        TextView kcalTv = activity.findViewById(R.id.totalKcalTextView);
+        if (kcalTv != null) kcalTv.setTextColor(kcalColor);
+
+        TextView protTv = activity.findViewById(R.id.totalProteinTextView);
+        if (protTv != null) protTv.setTextColor(protColor);
+
+        TextView fatTv = activity.findViewById(R.id.totalFatTextView);
+        if (fatTv != null) fatTv.setTextColor(fatColor);
+
+        TextView carbTv = activity.findViewById(R.id.totalCarbsTextView);
+        if (carbTv != null) carbTv.setTextColor(carbColor);
+
+        TextView noDataTv = activity.findViewById(R.id.noDataTextView);
+        if (noDataTv != null) noDataTv.setTextColor(secondaryText);
+    }
+
+    public static void applyEditMealDialogTheme(AlertDialog dialog, View dialogView) {
+        if (dialogView == null) return;
+        Context ctx = dialogView.getContext();
+
+        int cardBg = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_CARD_BG);
+        int summaryBg = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_DIET_SUMMARY_BG);
+        int primaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_ACCENT);
+        int kcalColor = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_MACRO_KCAL);
+        int btnColor = AppSettings.getButtonColor(ctx);
+        int deleteColor = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_BTN_DELETE);
+
+        dialogView.setBackgroundColor(cardBg);
+        styleTextsInContainer(dialogView, primaryText, secondaryText, accent);
+
+        TextView selectedProd = dialogView.findViewById(R.id.editSelectedProductTextView);
+        if (selectedProd != null) selectedProd.setTextColor(primaryText);
+
+        TextView per100Tv = dialogView.findViewById(R.id.editProductMacrosPer100TextView);
+        if (per100Tv != null) per100Tv.setTextColor(secondaryText);
+
+        TextView previewTv = dialogView.findViewById(R.id.editConsumedPreviewTextView);
+        if (previewTv != null) {
+            previewTv.setBackgroundColor(summaryBg);
+            previewTv.setTextColor(kcalColor);
+        }
+
+        applyColorToButton(dialogView.findViewById(R.id.editProductSearchButton), btnColor);
+        applyColorToButton(dialogView.findViewById(R.id.editDeleteButton), deleteColor);
+
+        if (dialog != null) {
+            styleAlertDialog(dialog);
+        }
+    }
+
+    public static void applyGetProductDataTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int dietBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SCREEN_BG);
+        int cardBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_CARD_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int summaryBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SUMMARY_BG);
+        int borderColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_MACRO_BOX_BORDER);
+        int dividerColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIVIDER);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_ACCENT);
+        int kcalColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_KCAL);
+        int protColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_PROTEIN);
+        int fatColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_FAT);
+        int carbColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_CARBS);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) root.setBackgroundColor(dietBg);
+
+        Toolbar toolbar = activity.findViewById(R.id.addMealToolbar);
+        if (toolbar != null) toolbar.setBackgroundColor(headerBg);
+
+        TextView dateTv = activity.findViewById(R.id.dateDataTextView);
+        if (dateTv != null) dateTv.setTextColor(headerText);
+
+        TextView dayNameTv = activity.findViewById(R.id.addMealDayNameTextView);
+        if (dayNameTv != null) dayNameTv.setTextColor(ColorUtils.setAlphaComponent(headerText, 210));
+
+        View daySummary = activity.findViewById(R.id.dayMacroSummaryLayout);
+        if (daySummary != null) daySummary.setBackgroundColor(summaryBg);
+
+        View dayDivider = activity.findViewById(R.id.dayMacroProjectedDivider);
+        if (dayDivider != null) dayDivider.setBackgroundColor(dividerColor);
+
+        View macroDivider = activity.findViewById(R.id.macroTableDivider);
+        if (macroDivider != null) macroDivider.setBackgroundColor(dividerColor);
+
+        View macroBox = activity.findViewById(R.id.macroLinearLayout);
+        if (macroBox != null) {
+            GradientDrawable gd = new GradientDrawable();
+            gd.setColor(cardBg);
+            int strokePx = Math.round(TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, 4, activity.getResources().getDisplayMetrics()));
+            gd.setStroke(strokePx, borderColor);
+            macroBox.setBackground(gd);
+        }
+
+        int[] primaryIds = {
+                R.id.productNameTextView, R.id.brandLabel, R.id.brandValueTextView,
+                R.id.textView, R.id.mealLabelTextView, R.id.productLabelTextView,
+                R.id.weightLabelTextView, R.id.tvDayMacroSummaryTitle,
+                R.id.tvDayProjectedLabel, R.id.macroTableHeaderMacro,
+                R.id.macroTableHeaderMeal
+        };
+        for (int id : primaryIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(primaryText);
+        }
+
+        int[] secondaryIds = {
+                R.id.tvDayMacroHint, R.id.packageWeightTextView, R.id.macroTableHeaderPer100
+        };
+        for (int id : secondaryIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(secondaryText);
+        }
+
+        int[] kcalIds = {
+                R.id.kcalLabel, R.id.kcalValueTextView, R.id.kcalMealValueTextView,
+                R.id.tvDayTotalKcal, R.id.tvProjectedKcal
+        };
+        for (int id : kcalIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(kcalColor);
+        }
+
+        int[] protIds = {
+                R.id.proteinLabel, R.id.proteinValueTextView, R.id.proteinMealValueTextView,
+                R.id.tvDayTotalProtein, R.id.tvProjectedProtein
+        };
+        for (int id : protIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(protColor);
+        }
+
+        int[] fatIds = {
+                R.id.fatLabel, R.id.fatValueTextView, R.id.fatMealValueTextView,
+                R.id.tvDayTotalFat, R.id.tvProjectedFat
+        };
+        for (int id : fatIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(fatColor);
+        }
+
+        int[] carbIds = {
+                R.id.carbsLabel, R.id.carbsValueTextView, R.id.carbsMealValueTextView,
+                R.id.tvDayTotalCarbs, R.id.tvProjectedCarbs
+        };
+        for (int id : carbIds) {
+            TextView tv = activity.findViewById(id);
+            if (tv != null) tv.setTextColor(carbColor);
+        }
+
+        applyEditTextColors(activity.findViewById(R.id.productNameEditText), primaryText, secondaryText, accent);
+        applyEditTextColors(activity.findViewById(R.id.weightEditText), primaryText, secondaryText, accent);
+
+        int[] spinnerIds = {R.id.mealNameSpinner, R.id.productSpinner};
+        for (int id : spinnerIds) {
+            View v = activity.findViewById(id);
+            if (v instanceof Spinner) {
+                Spinner sp = (Spinner) v;
+                sp.setBackgroundTintList(ColorStateList.valueOf(secondaryText));
+                if (sp.getSelectedView() instanceof TextView) {
+                    ((TextView) sp.getSelectedView()).setTextColor(primaryText);
+                }
+            }
+        }
+    }
+
+    public static void applyAddProductTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int screenBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SCREEN_BG);
+        int cardBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_CARD_BG);
+        int headerBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_BG);
+        int headerText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_HEADER_TEXT);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_ACCENT);
+        int dividerColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIVIDER);
+        int summaryBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_DIET_SUMMARY_BG);
+        int kcalColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_KCAL);
+        int protColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_PROTEIN);
+        int fatColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_FAT);
+        int carbColor = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_MACRO_CARBS);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) root.setBackgroundColor(screenBg);
+
+        Toolbar toolbar = activity.findViewById(R.id.toolbarAddProduct);
+        if (toolbar != null) {
+            toolbar.setBackgroundColor(headerBg);
+            if (toolbar.getChildCount() > 0 && toolbar.getChildAt(0) instanceof TextView) {
+                ((TextView) toolbar.getChildAt(0)).setTextColor(headerText);
+            }
+        }
+
+        if (root instanceof ViewGroup && ((ViewGroup) root).getChildCount() > 1) {
+            View scrollChild = ((ViewGroup) root).getChildAt(1);
+            if (scrollChild instanceof ViewGroup && ((ViewGroup) scrollChild).getChildCount() > 0) {
+                View contentCol = ((ViewGroup) scrollChild).getChildAt(0);
+                if (contentCol instanceof ViewGroup) {
+                    ViewGroup col = (ViewGroup) contentCol;
+                    for (int i = 0; i < col.getChildCount(); i++) {
+                        View child = col.getChildAt(i);
+                        if (child instanceof ViewGroup && !(child instanceof Button)) {
+                            child.setBackgroundColor(cardBg);
+                            styleAddProductCard(child, primaryText, secondaryText, accent, dividerColor);
+                        }
+                    }
+                }
+            }
+        }
+
+        TextView previewTv = activity.findViewById(R.id.tvNewProductMacroPreview);
+        if (previewTv != null) {
+            previewTv.setBackgroundColor(summaryBg);
+            previewTv.setTextColor(kcalColor);
+        }
+
+        // Preserve macro label accent colors
+        styleMacroLabelAboveEditText(activity.findViewById(R.id.etNewProductKcal), kcalColor);
+        styleMacroLabelAboveEditText(activity.findViewById(R.id.etNewProductProtein), protColor);
+        styleMacroLabelAboveEditText(activity.findViewById(R.id.etNewProductFat), fatColor);
+        styleMacroLabelAboveEditText(activity.findViewById(R.id.etNewProductCarbs), carbColor);
+    }
+
+    private static void styleMacroLabelAboveEditText(View et, int color) {
+        if (et == null || !(et.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) et.getParent();
+        int idx = parent.indexOfChild(et);
+        if (idx > 0 && parent.getChildAt(idx - 1) instanceof TextView) {
+            ((TextView) parent.getChildAt(idx - 1)).setTextColor(color);
+        }
+    }
+
+    private static void styleAddProductCard(View v, int primaryText, int secondaryText, int accent, int dividerColor) {
+        if (v instanceof EditText) {
+            applyEditTextColors((EditText) v, primaryText, secondaryText, accent);
+        } else if (v instanceof TextView) {
+            ((TextView) v).setTextColor(primaryText);
+        } else if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                styleAddProductCard(vg.getChildAt(i), primaryText, secondaryText, accent, dividerColor);
+            }
+        } else if (v.getLayoutParams() != null && v.getLayoutParams().height <= 4) {
+            v.setBackgroundColor(dividerColor);
+        }
+    }
+
+    public static void applySettingsScreenTheme(Activity activity) {
+        if (activity == null) return;
+        applyButtonTheme(activity);
+
+        int screenBg = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SCREEN_BG);
+        int primaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(activity, AppColorConfig.KEY_ACCENT);
+
+        View root = getActivityContentRoot(activity);
+        if (root != null) {
+            root.setBackgroundColor(screenBg);
+            styleTextsInContainer(root, primaryText, secondaryText, accent);
+        }
+    }
+
+    private static void styleTextsInContainer(View view, int primaryText, int secondaryText, int accent) {
+        if (view == null) return;
+        if (view instanceof Button) return;
+        if (view instanceof EditText) {
+            applyEditTextColors((EditText) view, primaryText, secondaryText, accent);
+        } else if (view instanceof CheckBox) {
+            ((CheckBox) view).setTextColor(primaryText);
+        } else if (view instanceof TextView) {
+            int id = view.getId();
+            if (id == R.id.tvSizeSettingDefault || id == R.id.tvColorDefault || id == R.id.tvCategoryHex || id == R.id.tvColorHex || id == R.id.tvUrgencyItemMeta || id == R.id.tvUrgencyDialogColorText) {
+                ((TextView) view).setTextColor(secondaryText);
+            } else if (id != R.id.cpColorPreview && id != R.id.viewColorSwatch && id != R.id.viewCategoryColorPreview && id != R.id.viewUrgencyColorSwatch && id != R.id.viewUrgencyDialogColorPreview) {
+                ((TextView) view).setTextColor(primaryText);
+            }
+        } else if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                styleTextsInContainer(vg.getChildAt(i), primaryText, secondaryText, accent);
+            }
+        }
+    }
+
+    public static void styleAlertDialog(AlertDialog dialog) {
+        if (dialog == null) return;
+        Context ctx = dialog.getContext();
+        int cardBg = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_CARD_BG);
+        int primaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_PRIMARY_TEXT);
+        int secondaryText = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(ctx, AppColorConfig.KEY_ACCENT);
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(cardBg));
+        }
+        TextView titleTv = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
+        if (titleTv != null) titleTv.setTextColor(primaryText);
+        TextView msgTv = dialog.findViewById(android.R.id.message);
+        if (msgTv != null) msgTv.setTextColor(secondaryText);
+
+        Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        Button neu = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (pos != null) pos.setTextColor(accent);
+        if (neg != null) neg.setTextColor(secondaryText);
+        if (neu != null) neu.setTextColor(accent);
+    }
+}
+```
+
+---
+
+## 3. Full Content of All New Files
+
+*(All 11 new files below are also created automatically by the single PowerShell script in Section 4.)*
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\tools\calendar_tools\CalendarNote.java`
+```java
+package com.lukaszjag.diet_tracker_android.tools.calendar_tools;
+
+import android.graphics.Color;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+
+public class CalendarNote {
+
+    public static final String DEFAULT_COLOR_HEX = "#E53935";
+
+    public static final String[] PRESET_COLOR_HEXES = new String[]{
+            "#E53935", // Red
+            "#FB8C00", // Orange
+            "#FDD835", // Yellow
+            "#43A047", // Green
+            "#26A69A", // Teal
+            "#1E88E5", // Blue
+            "#8E24AA", // Purple
+            "#EC407A", // Pink
+            "#757575"  // Gray
+    };
+
+    public static final String[] PRESET_COLOR_NAMES = new String[]{
+            "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Gray"
+    };
+
+    private String id;
+    private String date; // yyyy-MM-dd
+    private String title;
+    private String description;
+    private String timeText;
+    private String colorHex;
+    private boolean done;
+    private int sortOrder;
+    private boolean deleted;
+    private long clientUpdatedMs;
+
+    public CalendarNote(String date, String title, String description, String timeText, String colorHex) {
+        this(UUID.randomUUID().toString(), date, title, description, timeText,
+                colorHex, false, 0, false, System.currentTimeMillis());
+    }
+
+    public CalendarNote(
+            String id,
+            String date,
+            String title,
+            String description,
+            String timeText,
+            String colorHex,
+            boolean done,
+            int sortOrder,
+            boolean deleted,
+            long clientUpdatedMs) {
+        this.id = (id != null && !id.trim().isEmpty()) ? id.trim() : UUID.randomUUID().toString();
+        this.date = (date != null) ? date.trim() : "";
+        this.title = (title != null) ? title : "";
+        this.description = (description != null) ? description : "";
+        this.timeText = (timeText != null) ? timeText.trim() : "";
+        this.colorHex = sanitizeColorHex(colorHex);
+        this.done = done;
+        this.sortOrder = sortOrder;
+        this.deleted = deleted;
+        this.clientUpdatedMs = clientUpdatedMs > 0L ? clientUpdatedMs : System.currentTimeMillis();
+    }
+
+    public static String sanitizeColorHex(String rawHex) {
+        if (rawHex == null) return DEFAULT_COLOR_HEX;
+        String trimmed = rawHex.trim();
+        if (trimmed.isEmpty()) return DEFAULT_COLOR_HEX;
+        if (!trimmed.startsWith("#")) {
+            trimmed = "#" + trimmed;
+        }
+        if (trimmed.matches("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")) {
+            return trimmed.toUpperCase(Locale.US);
+        }
+        return DEFAULT_COLOR_HEX;
+    }
+
+    public String getId() { return id; }
+    public void setId(String id) {
+        if (id != null && !id.trim().isEmpty()) this.id = id.trim();
+    }
+
+    public String getDate() { return date; }
+    public void setDate(String date) { this.date = date != null ? date.trim() : ""; }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title != null ? title : ""; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description != null ? description : ""; }
+
+    public String getTimeText() { return timeText; }
+    public void setTimeText(String timeText) { this.timeText = timeText != null ? timeText.trim() : ""; }
+
+    public String getColorHex() { return colorHex; }
+    public void setColorHex(String colorHex) { this.colorHex = sanitizeColorHex(colorHex); }
+
+    public boolean isDone() { return done; }
+    public void setDone(boolean done) { this.done = done; }
+
+    public int getSortOrder() { return sortOrder; }
+    public void setSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
+
+    public boolean isDeleted() { return deleted; }
+    public void setDeleted(boolean deleted) { this.deleted = deleted; }
+
+    public long getClientUpdatedMs() { return clientUpdatedMs; }
+    public void setClientUpdatedMs(long clientUpdatedMs) { this.clientUpdatedMs = clientUpdatedMs; }
+
+    public int getColorInt() {
+        try {
+            return Color.parseColor(colorHex);
+        } catch (Exception e) {
+            return 0xFFE53935;
+        }
+    }
+
+    public String getDisplayLine() {
+        String t = title != null ? title.trim() : "";
+        String tm = timeText != null ? timeText.trim() : "";
+        if (!tm.isEmpty() && !t.isEmpty()) {
+            if (t.startsWith(tm)) {
+                return t;
+            }
+            return tm + " " + t;
+        }
+        if (!t.isEmpty()) return t;
+        if (!tm.isEmpty()) return tm;
+        return description != null ? description.trim() : "";
+    }
+
+    public boolean contentEquals(CalendarNote other) {
+        if (other == null) return false;
+        return Objects.equals(date, other.date)
+                && Objects.equals(title, other.title)
+                && Objects.equals(description, other.description)
+                && Objects.equals(timeText, other.timeText)
+                && Objects.equals(colorHex, other.colorHex)
+                && done == other.done
+                && sortOrder == other.sortOrder
+                && deleted == other.deleted;
+    }
+
+    public CalendarNote copy() {
+        return new CalendarNote(id, date, title, description, timeText, colorHex,
+                done, sortOrder, deleted, clientUpdatedMs);
+    }
+
+    public JSONObject toJsonObject() {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("id", id);
+            obj.put("date", date);
+            obj.put("title", title);
+            obj.put("description", description);
+            obj.put("timeText", timeText);
+            obj.put("colorHex", colorHex);
+            obj.put("done", done);
+            obj.put("sortOrder", sortOrder);
+            obj.put("deleted", deleted);
+            obj.put("clientUpdatedMs", clientUpdatedMs);
+        } catch (JSONException ignored) {}
+        return obj;
+    }
+
+    public static CalendarNote fromJsonObject(JSONObject obj) {
+        if (obj == null) return null;
+        String id = obj.optString("id", UUID.randomUUID().toString());
+        String date = obj.optString("date", "");
+        if (date.trim().isEmpty()) return null;
+        String title = obj.optString("title", "");
+        String description = obj.optString("description", "");
+        String timeText = obj.optString("timeText", "");
+        String colorHex = obj.optString("colorHex", DEFAULT_COLOR_HEX);
+        boolean done = obj.optBoolean("done", false);
+        int sortOrder = obj.optInt("sortOrder", 0);
+        boolean deleted = obj.optBoolean("deleted", false);
+        long updatedMs = obj.optLong("clientUpdatedMs", System.currentTimeMillis());
+        return new CalendarNote(id, date, title, description, timeText, colorHex,
+                done, sortOrder, deleted, updatedMs);
+    }
+}
+```
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\tools\calendar_tools\CalendarNotesStorage.java`
+```java
+package com.lukaszjag.diet_tracker_android.tools.calendar_tools;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+public class CalendarNotesStorage {
+
+    private static final String TAG = "CalendarNotesStorage";
+    private static final String DIR_NAME = "calendar_notes";
+    private static final String FILE_NAME = "calendar_notes.json";
+    private static final String PREFS_NAME = "CalendarNotesPrefs";
+    private static final String KEY_UI_STYLE_MODE = "ui_style_mode";
+    private static final String KEY_LAST_COLOR_HEX = "last_note_color_hex";
+    private static final String KEY_DIRTY_IDS_JSON = "dirty_note_ids_json";
+
+    public static final int STYLE_DARK_COLORNOTE = 0;
+    public static final int STYLE_APP_THEME = 1;
+
+    private static Map<String, CalendarNote> cachedNotes = null;
+
+    private static SharedPreferences getPrefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private static File getStorageFile(Context context) {
+        File dir = new File(context.getApplicationContext().getFilesDir(), DIR_NAME);
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, FILE_NAME);
+    }
+
+    public static int getUiStyleMode(Context context) {
+        return getPrefs(context).getInt(KEY_UI_STYLE_MODE, STYLE_DARK_COLORNOTE);
+    }
+
+    public static void setUiStyleMode(Context context, int mode) {
+        getPrefs(context).edit().putInt(KEY_UI_STYLE_MODE, mode).apply();
+    }
+
+    public static String getLastUsedColorHex(Context context) {
+        String raw = getPrefs(context).getString(KEY_LAST_COLOR_HEX, CalendarNote.DEFAULT_COLOR_HEX);
+        return CalendarNote.sanitizeColorHex(raw);
+    }
+
+    public static void setLastUsedColorHex(Context context, String colorHex) {
+        getPrefs(context).edit().putString(KEY_LAST_COLOR_HEX, CalendarNote.sanitizeColorHex(colorHex)).apply();
+    }
+
+    private static void ensureLoaded(Context context) {
+        if (cachedNotes != null) return;
+        cachedNotes = new LinkedHashMap<>();
+        File file = getStorageFile(context);
+        if (!file.exists()) return;
+
+        try (FileInputStream fis = new FileInputStream(file);
+             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int len;
+            while ((len = fis.read(buf)) != -1) {
+                baos.write(buf, 0, len);
+            }
+            String json = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+            if (!json.trim().isEmpty()) {
+                JSONArray arr = new JSONArray(json);
+                for (int i = 0; i < arr.length(); i++) {
+                    CalendarNote note = CalendarNote.fromJsonObject(arr.optJSONObject(i));
+                    if (note != null) {
+                        cachedNotes.put(note.getId(), note);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to read calendar notes JSON", e);
+        }
+    }
+
+    private static void persistLocal(Context context) {
+        JSONArray arr = new JSONArray();
+        for (CalendarNote note : cachedNotes.values()) {
+            arr.put(note.toJsonObject());
+        }
+        try (FileOutputStream fos = new FileOutputStream(getStorageFile(context))) {
+            fos.write(arr.toString(2).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to write calendar notes JSON", e);
+        }
+    }
+
+    private static Set<String> loadDirtyIds(Context context) {
+        Set<String> set = new HashSet<>();
+        String raw = getPrefs(context).getString(KEY_DIRTY_IDS_JSON, "");
+        if (raw != null && !raw.trim().isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    String id = arr.optString(i, "");
+                    if (!id.trim().isEmpty()) set.add(id.trim());
+                }
+            } catch (Exception ignored) {}
+        }
+        return set;
+    }
+
+    private static void saveDirtyIds(Context context, Set<String> ids) {
+        JSONArray arr = new JSONArray();
+        for (String id : ids) arr.put(id);
+        getPrefs(context).edit().putString(KEY_DIRTY_IDS_JSON, arr.toString()).apply();
+    }
+
+    public static synchronized List<CalendarNote> getNotesForDate(Context context, String sqlDate) {
+        ensureLoaded(context);
+        List<CalendarNote> result = new ArrayList<>();
+        if (sqlDate == null || sqlDate.trim().isEmpty()) return result;
+        String target = sqlDate.trim();
+        for (CalendarNote note : cachedNotes.values()) {
+            if (!note.isDeleted() && target.equals(note.getDate())) {
+                result.add(note.copy());
+            }
+        }
+        sortNotes(result);
+        return result;
+    }
+
+    public static synchronized Map<String, List<CalendarNote>> getNotesByDateRange(
+            Context context, String startSqlDate, String endSqlDate) {
+        ensureLoaded(context);
+        Map<String, List<CalendarNote>> grouped = new LinkedHashMap<>();
+        for (CalendarNote note : cachedNotes.values()) {
+            if (note.isDeleted()) continue;
+            String d = note.getDate();
+            if (d.compareTo(startSqlDate) >= 0 && d.compareTo(endSqlDate) <= 0) {
+                grouped.computeIfAbsent(d, k -> new ArrayList<>()).add(note.copy());
+            }
+        }
+        for (List<CalendarNote> dayList : grouped.values()) {
+            sortNotes(dayList);
+        }
+        return grouped;
+    }
+
+    public static synchronized List<CalendarNote> getAllActiveNotes(Context context) {
+        ensureLoaded(context);
+        List<CalendarNote> list = new ArrayList<>();
+        for (CalendarNote note : cachedNotes.values()) {
+            if (!note.isDeleted()) list.add(note.copy());
+        }
+        Collections.sort(list, (a, b) -> {
+            int cmp = b.getDate().compareTo(a.getDate());
+            if (cmp != 0) return cmp;
+            return Integer.compare(a.getSortOrder(), b.getSortOrder());
+        });
+        return list;
+    }
+
+    public static synchronized List<CalendarNote> searchActiveNotes(Context context, String query) {
+        ensureLoaded(context);
+        String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+        List<CalendarNote> list = new ArrayList<>();
+        for (CalendarNote note : cachedNotes.values()) {
+            if (note.isDeleted()) continue;
+            if (q.isEmpty()
+                    || note.getDisplayLine().toLowerCase(Locale.ROOT).contains(q)
+                    || note.getDescription().toLowerCase(Locale.ROOT).contains(q)
+                    || note.getDate().contains(q)) {
+                list.add(note.copy());
+            }
+        }
+        Collections.sort(list, (a, b) -> {
+            int cmp = b.getDate().compareTo(a.getDate());
+            if (cmp != 0) return cmp;
+            return Integer.compare(a.getSortOrder(), b.getSortOrder());
+        });
+        return list;
+    }
+
+    public static synchronized List<CalendarNote> getAllNotesIncludingDeleted(Context context) {
+        ensureLoaded(context);
+        List<CalendarNote> list = new ArrayList<>(cachedNotes.size());
+        for (CalendarNote note : cachedNotes.values()) {
+            list.add(note.copy());
+        }
+        return list;
+    }
+
+    public static synchronized CalendarNote saveOrUpdateNote(Context context, CalendarNote note) {
+        ensureLoaded(context);
+        if (note == null) return null;
+        CalendarNote stored = note.copy();
+        stored.setClientUpdatedMs(System.currentTimeMillis());
+        stored.setDeleted(false);
+        if (stored.getSortOrder() == 0 && !cachedNotes.containsKey(stored.getId())) {
+            int maxOrder = 0;
+            for (CalendarNote existing : cachedNotes.values()) {
+                if (!existing.isDeleted() && stored.getDate().equals(existing.getDate())) {
+                    maxOrder = Math.max(maxOrder, existing.getSortOrder() + 1);
+                }
+            }
+            stored.setSortOrder(maxOrder);
+        }
+        cachedNotes.put(stored.getId(), stored);
+        persistLocal(context);
+
+        Set<String> dirty = loadDirtyIds(context);
+        dirty.add(stored.getId());
+        saveDirtyIds(context, dirty);
+
+        setLastUsedColorHex(context, stored.getColorHex());
+        return stored.copy();
+    }
+
+    public static synchronized CalendarNote softDeleteNote(Context context, String noteId) {
+        ensureLoaded(context);
+        if (noteId == null || noteId.trim().isEmpty()) return null;
+        CalendarNote existing = cachedNotes.get(noteId.trim());
+        if (existing == null) return null;
+
+        existing.setDeleted(true);
+        existing.setClientUpdatedMs(System.currentTimeMillis());
+        persistLocal(context);
+
+        Set<String> dirty = loadDirtyIds(context);
+        dirty.add(existing.getId());
+        saveDirtyIds(context, dirty);
+        return existing.copy();
+    }
+
+    public static synchronized List<CalendarNote> getDirtyNotes(Context context) {
+        ensureLoaded(context);
+        Set<String> dirty = loadDirtyIds(context);
+        List<CalendarNote> list = new ArrayList<>();
+        for (String id : dirty) {
+            CalendarNote note = cachedNotes.get(id);
+            if (note != null) {
+                list.add(note.copy());
+            }
+        }
+        return list;
+    }
+
+    public static synchronized void markClean(Context context, String noteId) {
+        if (noteId == null) return;
+        Set<String> dirty = loadDirtyIds(context);
+        if (dirty.remove(noteId.trim())) {
+            saveDirtyIds(context, dirty);
+        }
+    }
+
+    public static synchronized void markCleanBatch(Context context, List<String> noteIds) {
+        if (noteIds == null || noteIds.isEmpty()) return;
+        Set<String> dirty = loadDirtyIds(context);
+        boolean changed = false;
+        for (String id : noteIds) {
+            if (id != null && dirty.remove(id.trim())) {
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveDirtyIds(context, dirty);
+        }
+    }
+
+    public static synchronized boolean mergeFromCloud(Context context, List<CalendarNote> cloudNotes) {
+        ensureLoaded(context);
+        if (cloudNotes == null) return false;
+        Set<String> dirty = loadDirtyIds(context);
+        boolean changed = false;
+        boolean dirtyChanged = false;
+
+        for (CalendarNote cloud : cloudNotes) {
+            if (cloud == null) continue;
+            String id = cloud.getId();
+            CalendarNote local = cachedNotes.get(id);
+            boolean isDirty = dirty.contains(id);
+
+            if (cloud.isDeleted()) {
+                if (local != null) {
+                    if (!isDirty || cloud.getClientUpdatedMs() > local.getClientUpdatedMs()) {
+                        cachedNotes.remove(id);
+                        if (dirty.remove(id)) dirtyChanged = true;
+                        changed = true;
+                    }
+                }
+            } else {
+                if (local == null) {
+                    if (!isDirty) {
+                        cachedNotes.put(id, cloud.copy());
+                        changed = true;
+                    }
+                } else if (isDirty) {
+                    if (cloud.getClientUpdatedMs() > local.getClientUpdatedMs()) {
+                        cachedNotes.put(id, cloud.copy());
+                        dirty.remove(id);
+                        dirtyChanged = true;
+                        changed = true;
+                    }
+                } else {
+                    if (cloud.getClientUpdatedMs() > local.getClientUpdatedMs() || !local.contentEquals(cloud)) {
+                        cachedNotes.put(id, cloud.copy());
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        if (dirtyChanged) {
+            saveDirtyIds(context, dirty);
+        }
+        if (changed) {
+            persistLocal(context);
+        }
+        return changed;
+    }
+
+    private static void sortNotes(List<CalendarNote> list) {
+        Collections.sort(list, new Comparator<CalendarNote>() {
+            @Override
+            public int compare(CalendarNote a, CalendarNote b) {
+                int cmp = Integer.compare(a.getSortOrder(), b.getSortOrder());
+                if (cmp != 0) return cmp;
+                return Long.compare(a.getClientUpdatedMs(), b.getClientUpdatedMs());
+            }
+        });
+    }
+}
+```
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\tools\calendar_tools\cloud\CalendarNotesQueryMaker.java`
+```java
+package com.lukaszjag.diet_tracker_android.tools.calendar_tools.cloud;
+
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.CalendarNote;
+
+import java.util.Collections;
+import java.util.List;
+
+public class CalendarNotesQueryMaker {
+
+    public static String escapeSql(String input) {
+        return input == null ? "" : input.replace("'", "''");
+    }
+
+    public static String toSqlNVarChar(String input, int maxLen) {
+        if (input == null) return "N''";
+        String trimmed = (maxLen > 0 && input.length() > maxLen) ? input.substring(0, maxLen) : input;
+        return "N'" + escapeSql(trimmed) + "'";
+    }
+
+    public static String ensureCalendarNotesSchemaQuery() {
+        return "SET NOCOUNT ON; BEGIN TRY "
+                + "IF SCHEMA_ID(N'diet_tracker_schema') IS NULL "
+                + "EXEC sp_executesql N'CREATE SCHEMA [diet_tracker_schema];'; "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[calendar_notes]', N'U') IS NULL BEGIN "
+                + "CREATE TABLE [diet_tracker_schema].[calendar_notes] ("
+                + "[note_id] NVARCHAR(64) NOT NULL PRIMARY KEY, "
+                + "[note_date] DATE NOT NULL, "
+                + "[title] NVARCHAR(500) NOT NULL, "
+                + "[description] NVARCHAR(MAX) NULL, "
+                + "[note_time] NVARCHAR(50) NULL, "
+                + "[color_hex] NVARCHAR(16) NOT NULL DEFAULT N'#E53935', "
+                + "[is_done] BIT NOT NULL DEFAULT 0, "
+                + "[sort_order] INT NOT NULL DEFAULT 0, "
+                + "[is_deleted] BIT NOT NULL DEFAULT 0, "
+                + "[client_updated_ms] BIGINT NOT NULL DEFAULT 0, "
+                + "[created_at] DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(), "
+                + "[updated_at] DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()); "
+                + "EXEC sp_executesql N'CREATE INDEX [IX_calendar_notes_date] ON [diet_tracker_schema].[calendar_notes] ([note_date], [is_deleted]);'; "
+                + "END; "
+                + "END TRY BEGIN CATCH END CATCH; SELECT 1 AS success;";
+    }
+
+    public static String getAllNotesQuery() {
+        return "IF OBJECT_ID(N'[diet_tracker_schema].[calendar_notes]', N'U') IS NOT NULL "
+                + "BEGIN EXEC sp_executesql N'"
+                + "SELECT [note_id], "
+                + "CONVERT(VARCHAR(10), [note_date], 23) AS [note_date], "
+                + "[title], [description], [note_time], [color_hex], "
+                + "CAST([is_done] AS INT) AS [is_done], "
+                + "[sort_order], "
+                + "CAST([is_deleted] AS INT) AS [is_deleted], "
+                + "CAST([client_updated_ms] AS NVARCHAR(30)) AS [client_updated_ms] "
+                + "FROM [diet_tracker_schema].[calendar_notes] "
+                + "ORDER BY [note_date] ASC, [sort_order] ASC, [client_updated_ms] ASC;"
+                + "'; END";
+    }
+
+    public static String upsertNoteQuery(CalendarNote note) {
+        if (note == null) return "SELECT 1 AS success;";
+        return upsertMultipleNotesQuery(Collections.singletonList(note));
+    }
+
+    public static String upsertMultipleNotesQuery(List<CalendarNote> notes) {
+        if (notes == null || notes.isEmpty()) return "SELECT 1 AS success;";
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("SET NOCOUNT ON; BEGIN TRANSACTION; ");
+
+        for (CalendarNote note : notes) {
+            if (note == null) continue;
+            String sqlId = toSqlNVarChar(note.getId(), 64);
+            String sqlDate = "CAST('" + escapeSql(note.getDate()) + "' AS DATE)";
+            String sqlTitle = toSqlNVarChar(note.getTitle(), 500);
+            String descText = note.getDescription() != null ? note.getDescription() : "";
+            String sqlDesc = descText.trim().isEmpty() ? "NULL" : "N'" + escapeSql(descText) + "'";
+            String timeText = note.getTimeText() != null ? note.getTimeText().trim() : "";
+            String sqlTime = timeText.isEmpty() ? "NULL" : toSqlNVarChar(timeText, 50);
+            String sqlColor = toSqlNVarChar(CalendarNote.sanitizeColorHex(note.getColorHex()), 16);
+            int doneBit = note.isDone() ? 1 : 0;
+            int delBit = note.isDeleted() ? 1 : 0;
+            long ts = note.getClientUpdatedMs();
+
+            sb.append("MERGE [diet_tracker_schema].[calendar_notes] AS target ")
+              .append("USING (SELECT ").append(sqlId).append(" AS [note_id]) AS src ")
+              .append("ON target.[note_id] = src.[note_id] ")
+              .append("WHEN MATCHED AND ").append(ts).append(" >= target.[client_updated_ms] THEN UPDATE SET ")
+              .append("[note_date] = ").append(sqlDate).append(", ")
+              .append("[title] = ").append(sqlTitle).append(", ")
+              .append("[description] = ").append(sqlDesc).append(", ")
+              .append("[note_time] = ").append(sqlTime).append(", ")
+              .append("[color_hex] = ").append(sqlColor).append(", ")
+              .append("[is_done] = ").append(doneBit).append(", ")
+              .append("[sort_order] = ").append(note.getSortOrder()).append(", ")
+              .append("[is_deleted] = ").append(delBit).append(", ")
+              .append("[client_updated_ms] = ").append(ts).append(", ")
+              .append("[updated_at] = SYSUTCDATETIME() ")
+              .append("WHEN NOT MATCHED THEN INSERT (")
+              .append("[note_id], [note_date], [title], [description], [note_time], ")
+              .append("[color_hex], [is_done], [sort_order], [is_deleted], [client_updated_ms]) VALUES (")
+              .append(sqlId).append(", ").append(sqlDate).append(", ").append(sqlTitle).append(", ")
+              .append(sqlDesc).append(", ").append(sqlTime).append(", ").append(sqlColor).append(", ")
+              .append(doneBit).append(", ").append(note.getSortOrder()).append(", ").append(delBit).append(", ")
+              .append(ts).append("); ");
+        }
+
+        sb.append("COMMIT TRANSACTION; SELECT 1 AS success;");
+        return sb.toString();
+    }
+
+    public static String softDeleteNoteQuery(String noteId, long clientUpdatedMs) {
+        if (noteId == null || noteId.trim().isEmpty()) return "SELECT 1 AS success;";
+        String sqlId = toSqlNVarChar(noteId.trim(), 64);
+        return "SET NOCOUNT ON; UPDATE [diet_tracker_schema].[calendar_notes] "
+                + "SET [is_deleted] = 1, [client_updated_ms] = " + clientUpdatedMs + ", [updated_at] = SYSUTCDATETIME() "
+                + "WHERE [note_id] = " + sqlId + "; SELECT 1 AS success;";
+    }
+}
+```
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\tools\calendar_tools\cloud\CalendarNotesAzureSync.java`
+```java
+package com.lukaszjag.diet_tracker_android.tools.calendar_tools.cloud;
+
+import android.content.Context;
+import android.util.Log;
+
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.CalendarNote;
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.CalendarNotesStorage;
+import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.AzureDataCallback;
+import com.lukaszjag.diet_tracker_android.tools.cloud_data_tools.GetFromSQLDatabase;
+import com.lukaszjag.diet_tracker_android.tools.sql_tools.RowInTable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class CalendarNotesAzureSync {
+
+    private static final String TAG = "CalendarNotesAzureSync";
+    private static boolean schemaEnsured = false;
+
+    public interface SyncCallback {
+        void onComplete(boolean updatedOrSuccess, String errorMessage);
+    }
+
+    public static void ensureSchemaOnce(Context context) {
+        if (schemaEnsured) return;
+        ensureSchema(context, null);
+    }
+
+    public static void ensureSchema(Context context, SyncCallback callback) {
+        String q = CalendarNotesQueryMaker.ensureCalendarNotesSchemaQuery();
+        GetFromSQLDatabase.runAzureQueryAIChat(q, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                schemaEnsured = true;
+                if (callback != null) callback.onComplete(true, null);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                Log.w(TAG, "Ensure schema failed: " + errorMessage);
+                if (callback != null) callback.onComplete(false, errorMessage);
+            }
+        });
+    }
+
+    public static void pushNote(Context context, CalendarNote note, SyncCallback callback) {
+        if (context == null || note == null) return;
+        final Context appCtx = context.getApplicationContext();
+        pushNoteInternal(appCtx, note, true, callback);
+    }
+
+    private static void pushNoteInternal(Context appCtx, CalendarNote note, boolean allowSchemaRetry, SyncCallback callback) {
+        String query = CalendarNotesQueryMaker.upsertNoteQuery(note);
+        GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                schemaEnsured = true;
+                CalendarNotesStorage.markClean(appCtx, note.getId());
+                if (callback != null) callback.onComplete(true, null);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                String lower = errorMessage != null ? errorMessage.toLowerCase(Locale.ROOT) : "";
+                if (allowSchemaRetry && (lower.contains("invalid object name") || lower.contains("calendar_notes"))) {
+                    ensureSchema(appCtx, (ok, err) -> {
+                        if (ok) {
+                            pushNoteInternal(appCtx, note, false, callback);
+                        } else if (callback != null) {
+                            callback.onComplete(false, err != null ? err : errorMessage);
+                        }
+                    });
+                } else {
+                    Log.e(TAG, "Push note failed: " + errorMessage);
+                    if (callback != null) callback.onComplete(false, errorMessage);
+                }
+            }
+        });
+    }
+
+    public static void pushDirtyNotes(Context context, SyncCallback callback) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext();
+        List<CalendarNote> dirty = CalendarNotesStorage.getDirtyNotes(appCtx);
+        if (dirty.isEmpty()) {
+            if (callback != null) callback.onComplete(true, null);
+            return;
+        }
+        pushBatchInternal(appCtx, dirty, 0, true, callback);
+    }
+
+    public static void uploadAllLocalNotes(Context context, SyncCallback callback) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext();
+        List<CalendarNote> all = CalendarNotesStorage.getAllNotesIncludingDeleted(appCtx);
+        if (all.isEmpty()) {
+            if (callback != null) callback.onComplete(true, null);
+            return;
+        }
+        ensureSchema(appCtx, (ok, err) -> {
+            if (!ok) {
+                if (callback != null) callback.onComplete(false, err);
+                return;
+            }
+            pushBatchInternal(appCtx, all, 0, false, callback);
+        });
+    }
+
+    private static void pushBatchInternal(
+            Context appCtx, List<CalendarNote> notes, int offset, boolean allowSchemaRetry, SyncCallback callback) {
+        if (offset >= notes.size()) {
+            if (callback != null) callback.onComplete(true, null);
+            return;
+        }
+        int end = Math.min(offset + 50, notes.size());
+        List<CalendarNote> chunk = notes.subList(offset, end);
+        String query = CalendarNotesQueryMaker.upsertMultipleNotesQuery(chunk);
+
+        GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                schemaEnsured = true;
+                List<String> ids = new ArrayList<>(chunk.size());
+                for (CalendarNote n : chunk) ids.add(n.getId());
+                CalendarNotesStorage.markCleanBatch(appCtx, ids);
+                pushBatchInternal(appCtx, notes, end, allowSchemaRetry, callback);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                String lower = errorMessage != null ? errorMessage.toLowerCase(Locale.ROOT) : "";
+                if (allowSchemaRetry && (lower.contains("invalid object name") || lower.contains("calendar_notes"))) {
+                    ensureSchema(appCtx, (ok, err) -> {
+                        if (ok) {
+                            pushBatchInternal(appCtx, notes, offset, false, callback);
+                        } else if (callback != null) {
+                            callback.onComplete(false, err != null ? err : errorMessage);
+                        }
+                    });
+                } else {
+                    Log.e(TAG, "Push batch failed: " + errorMessage);
+                    if (callback != null) callback.onComplete(false, errorMessage);
+                }
+            }
+        });
+    }
+
+    public static void pullFromAzure(Context context, SyncCallback callback) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext();
+        String query = CalendarNotesQueryMaker.getAllNotesQuery();
+
+        GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                List<CalendarNote> cloudList = new ArrayList<>();
+                if (resultTable != null) {
+                    for (RowInTable row : resultTable) {
+                        String id = safeStr(row.getValue("note_id"), "");
+                        String date = safeStr(row.getValue("note_date"), "");
+                        if (id.isEmpty() || date.isEmpty()) continue;
+                        if (date.length() > 10) date = date.substring(0, 10);
+
+                        String title = safeStr(row.getValue("title"), "");
+                        String desc = safeStr(row.getValue("description"), "");
+                        String timeTxt = safeStr(row.getValue("note_time"), "");
+                        String colorHex = safeStr(row.getValue("color_hex"), CalendarNote.DEFAULT_COLOR_HEX);
+                        boolean isDone = parseBool(row.getValue("is_done"));
+                        int sortOrder = parseInt(row.getValue("sort_order"));
+                        boolean isDeleted = parseBool(row.getValue("is_deleted"));
+                        long updatedMs = parseLong(row.getValue("client_updated_ms"));
+
+                        cloudList.add(new CalendarNote(
+                                id, date, title, desc, timeTxt, colorHex,
+                                isDone, sortOrder, isDeleted, updatedMs));
+                    }
+                }
+                boolean anyChanged = CalendarNotesStorage.mergeFromCloud(appCtx, cloudList);
+                if (callback != null) callback.onComplete(anyChanged, null);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                Log.e(TAG, "Pull from Azure failed: " + errorMessage);
+                if (callback != null) callback.onComplete(false, errorMessage);
+            }
+        });
+    }
+
+    public static void syncNow(Context context, SyncCallback callback) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext();
+
+        Runnable doPushAndPull = () -> pushDirtyNotes(appCtx, (pushOk, pushErr) ->
+                pullFromAzure(appCtx, (updated, pullErr) -> {
+                    String err = pushErr != null ? pushErr : pullErr;
+                    if (callback != null) callback.onComplete(updated, err);
+                }));
+
+        if (!schemaEnsured) {
+            ensureSchema(appCtx, (ok, err) -> doPushAndPull.run());
+        } else {
+            doPushAndPull.run();
+        }
+    }
+
+    private static String safeStr(String s, String fallback) {
+        if (s == null || "null".equalsIgnoreCase(s.trim())) return fallback;
+        return s;
+    }
+
+    private static boolean parseBool(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        return "1".equals(t) || "1.0".equals(t) || "true".equalsIgnoreCase(t);
+    }
+
+    private static int parseInt(String s) {
+        if (s == null || s.trim().isEmpty() || "null".equalsIgnoreCase(s.trim())) return 0;
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (Exception e) {
+            try {
+                return (int) Double.parseDouble(s.trim());
+            } catch (Exception ignored) {
+                return 0;
+            }
+        }
+    }
+
+    private static long parseLong(String s) {
+        if (s == null || s.trim().isEmpty() || "null".equalsIgnoreCase(s.trim())) return 0L;
+        try {
+            return Long.parseLong(s.trim());
+        } catch (Exception e) {
+            try {
+                return (long) Double.parseDouble(s.trim());
+            } catch (Exception ignored) {
+                return 0L;
+            }
+        }
+    }
+}
+```
+
+### `app\src\main\java\com\lukaszjag\diet_tracker_android\gui\calendar\CalendarActivity.java`
+```java
+package com.lukaszjag.diet_tracker_android.gui.calendar;
+
+import android.app.Dialog;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.ColorUtils;
+
+import com.google.android.material.timepicker.MaterialTimePicker;
+import com.google.android.material.timepicker.TimeFormat;
+import com.lukaszjag.diet_tracker_android.R;
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.CalendarNote;
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.CalendarNotesStorage;
+import com.lukaszjag.diet_tracker_android.tools.calendar_tools.cloud.CalendarNotesAzureSync;
+import com.lukaszjag.diet_tracker_android.tools.date_tools.MyDate;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppColorConfig;
+import com.lukaszjag.diet_tracker_android.tools.settings.AppSettings;
+import com.lukaszjag.diet_tracker_android.tools.theme.ThemeHelper;
+import com.lukaszjag.diet_tracker_android.tools.widget.ColorHueBarView;
+import com.lukaszjag.diet_tracker_android.tools.widget.ColorSatValView;
+
+import java.text.DateFormatSymbols;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public class CalendarActivity extends AppCompatActivity {
+
+    private View rootLayout;
+    private View toolbarLayout;
+    private View monthBarLayout;
+    private View weekdayBarLayout;
+    private View topGridDivider;
+    private LinearLayout gridContainer;
+
+    private Button btnBack;
+    private TextView tvToolbarTitle;
+    private Button btnToday;
+    private Button btnMenu;
+
+    private Button btnPrevMonth;
+    private TextView tvMonthYear;
+    private Button btnNextMonth;
+
+    private Button btnFabAdd;
+
+    private TextView[] weekdayHeaders = new TextView[7];
+    private final List<DayCellViews> cellViewsList = new ArrayList<>(42);
+
+    private Calendar currentDisplayCalendar;
+    private String selectedSqlDate;
+
+    private Dialog activeDayDialog;
+    private String activeDayDialogDate;
+    private Runnable activeDayDialogRefresh;
+
+    private final SimpleDateFormat sqlDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+    private final SimpleDateFormat monthYearFormat = new SimpleDateFormat("MMMM yyyy", Locale.ENGLISH);
+    private final SimpleDateFormat dayDialogFormat = new SimpleDateFormat("EEE, MMMM d", Locale.ENGLISH);
+
+    private static class DayCellViews {
+        final FrameLayout root;
+        final TextView tvDayNum;
+        final LinearLayout llDots;
+
+        DayCellViews(FrameLayout root, TextView tvDayNum, LinearLayout llDots) {
+            this.root = root;
+            this.tvDayNum = tvDayNum;
+            this.llDots = llDots;
+        }
+    }
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_calendar);
+
+        selectedSqlDate = MyDate.getCurrentDayInSQLFormat();
+        currentDisplayCalendar = Calendar.getInstance();
+        currentDisplayCalendar.set(Calendar.DAY_OF_MONTH, 1);
+
+        initViews();
+        buildCalendarGridCells();
+        setupListeners();
+        applyStyle();
+        renderCalendarGrid();
+
+        CalendarNotesAzureSync.syncNow(this, (updated, err) -> runOnUiThread(() -> {
+            if (updated) {
+                renderCalendarGrid();
+                if (activeDayDialogRefresh != null) {
+                    activeDayDialogRefresh.run();
+                }
+            }
+        }));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyStyle();
+        renderCalendarGrid();
+        CalendarNotesAzureSync.syncNow(this, (updated, err) -> runOnUiThread(() -> {
+            if (updated) {
+                renderCalendarGrid();
+                if (activeDayDialogRefresh != null) {
+                    activeDayDialogRefresh.run();
+                }
+            }
+        }));
+    }
+
+    private void initViews() {
+        rootLayout = findViewById(R.id.calNotesRoot);
+        toolbarLayout = findViewById(R.id.calNotesToolbar);
+        monthBarLayout = findViewById(R.id.calNotesMonthBar);
+        weekdayBarLayout = findViewById(R.id.calNotesWeekdayBar);
+        topGridDivider = findViewById(R.id.calNotesTopDivider);
+        gridContainer = findViewById(R.id.calNotesGridContainer);
+
+        btnBack = findViewById(R.id

@@ -1,0 +1,20 @@
+need to add this feature to my project 
+this is calendar and when I click day I see note in this day and can set color of note and can add note
+
+handle this also in my azure database
+
+it will be able to go from main window UI under Calendar
+
+explain every code change and give full content of file where change appere
+
+give me script in powershell that will be run in path:
+
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\powershell-scripts\current
+
+and root of project is here
+F:\Linux-Windows-Files\1-learning\1-Java-Ecosystem\1-Projects\Diet_Tracker\Diet-Tracker\projects\Android-version\app\src
+
+and this script will handle change in code and add all code changes to project by this one script
+
+
+
