@@ -19,10 +19,18 @@ public class DailyStatsQueryMaker {
         public final int loggedValue;
         public final String loggedExpression;
         public final boolean checked;
+        public final String itemComment;
 
         public ItemLogRow(String categoryName, String itemNumber, String itemName,
                           String activityName, String metricType, int loggedValue,
                           String loggedExpression, boolean checked) {
+            this(categoryName, itemNumber, itemName, activityName, metricType,
+                    loggedValue, loggedExpression, checked, "");
+        }
+
+        public ItemLogRow(String categoryName, String itemNumber, String itemName,
+                          String activityName, String metricType, int loggedValue,
+                          String loggedExpression, boolean checked, String itemComment) {
             this.categoryName = categoryName != null ? categoryName : "";
             this.itemNumber = itemNumber != null ? itemNumber : "";
             this.itemName = itemName != null ? itemName : "";
@@ -31,6 +39,7 @@ public class DailyStatsQueryMaker {
             this.loggedValue = loggedValue;
             this.loggedExpression = loggedExpression != null ? loggedExpression : "";
             this.checked = checked;
+            this.itemComment = itemComment != null ? itemComment.trim() : "";
         }
     }
 
@@ -193,10 +202,12 @@ public class DailyStatsQueryMaker {
                 int end = Math.min(start + batchSize, itemLogs.size());
                 sb.append("INSERT INTO [diet_tracker_schema].[daily_stats_item_logs] ")
                   .append("([day_date], [section_id], [category_name], [item_number], [item_name], ")
-                  .append("[activity_name], [metric_type], [logged_value], [logged_expression], [is_checked]) VALUES ");
+                  .append("[activity_name], [metric_type], [logged_value], [logged_expression], [is_checked], [comment_text]) VALUES ");
                 for (int i = start; i < end; i++) {
                     ItemLogRow row = itemLogs.get(i);
                     if (i > start) sb.append(", ");
+                    String sqlItemComment = (row.itemComment == null || row.itemComment.trim().isEmpty())
+                            ? "NULL" : "N'" + escapeSql(row.itemComment.trim()) + "'";
                     sb.append("(")
                       .append("CAST(").append(safeDate).append(" AS DATE), ")
                       .append(sqlSec).append(", ")
@@ -207,7 +218,8 @@ public class DailyStatsQueryMaker {
                       .append(toSqlNVarChar(row.metricType, 20)).append(", ")
                       .append(row.loggedValue).append(", ")
                       .append(toSqlNVarChar(row.loggedExpression, 200)).append(", ")
-                      .append(row.checked ? 1 : 0)
+                      .append(row.checked ? 1 : 0).append(", ")
+                      .append(sqlItemComment)
                       .append(")");
                 }
                 sb.append("; ");
@@ -254,6 +266,29 @@ public class DailyStatsQueryMaker {
         return sb.toString();
     }
 
+    public static String ensureDailyStatsItemCommentSchemaQuery() {
+        return "SET NOCOUNT ON; BEGIN TRY "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_item_logs]', N'U') IS NOT NULL "
+                + "AND NOT EXISTS ("
+                + "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS "
+                + "WHERE TABLE_SCHEMA = 'diet_tracker_schema' "
+                + "AND TABLE_NAME = 'daily_stats_item_logs' "
+                + "AND COLUMN_NAME = 'comment_text'"
+                + ") BEGIN "
+                + "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[daily_stats_item_logs] ADD [comment_text] NVARCHAR(MAX) NULL;'; "
+                + "END; "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
+                + "AND NOT EXISTS ("
+                + "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS "
+                + "WHERE TABLE_SCHEMA = 'diet_tracker_schema' "
+                + "AND TABLE_NAME = 'daily_stats_timers' "
+                + "AND COLUMN_NAME = 'comment_text'"
+                + ") BEGIN "
+                + "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[daily_stats_timers] ADD [comment_text] NVARCHAR(MAX) NULL;'; "
+                + "END; "
+                + "END TRY BEGIN CATCH END CATCH; SELECT 1 AS success;";
+    }
+
     public static String ensureTimersAndTimestampsSchemaQuery() {
         return "SET NOCOUNT ON; BEGIN TRY "
                 + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timestamps]', N'U') IS NULL BEGIN "
@@ -290,22 +325,44 @@ public class DailyStatsQueryMaker {
                 + "[current_segment_start_ms] BIGINT NOT NULL DEFAULT 0, "
                 + "[is_running] BIT NOT NULL DEFAULT 0, "
                 + "[segments_json] NVARCHAR(MAX) NULL, "
+                + "[comment_text] NVARCHAR(MAX) NULL, "
                 + "[client_updated_ms] BIGINT NOT NULL DEFAULT 0, "
                 + "[updated_at] DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()); "
+                + "END; "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
+                + "AND NOT EXISTS ("
+                + "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS "
+                + "WHERE TABLE_SCHEMA = 'diet_tracker_schema' "
+                + "AND TABLE_NAME = 'daily_stats_timers' "
+                + "AND COLUMN_NAME = 'comment_text'"
+                + ") BEGIN "
+                + "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[daily_stats_timers] ADD [comment_text] NVARCHAR(MAX) NULL;'; "
+                + "END; "
+                + "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_item_logs]', N'U') IS NOT NULL "
+                + "AND NOT EXISTS ("
+                + "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS "
+                + "WHERE TABLE_SCHEMA = 'diet_tracker_schema' "
+                + "AND TABLE_NAME = 'daily_stats_item_logs' "
+                + "AND COLUMN_NAME = 'comment_text'"
+                + ") BEGIN "
+                + "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[daily_stats_item_logs] ADD [comment_text] NVARCHAR(MAX) NULL;'; "
                 + "END; "
                 + "END TRY BEGIN CATCH END CATCH; SELECT 1 AS success;";
     }
 
     public static String getAllActiveTimersQuery() {
         return "IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
-                + "BEGIN EXEC sp_executesql N'SELECT [timer_id], [section_id], "
+                + "BEGIN "
+                + "IF COL_LENGTH(N'diet_tracker_schema.daily_stats_timers', N'comment_text') IS NULL "
+                + "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[daily_stats_timers] ADD [comment_text] NVARCHAR(MAX) NULL;'; "
+                + "EXEC sp_executesql N'SELECT [timer_id], [section_id], "
                 + "CONVERT(VARCHAR(10), [day_date], 23) AS [day_date], "
                 + "[title], [category_name], [item_number], [item_name], [activity_name], [metric_id], "
                 + "CAST([is_countdown] AS INT) AS [is_countdown], [target_seconds], "
                 + "CAST([initial_start_ms] AS NVARCHAR(30)) AS [initial_start_ms], "
                 + "CAST([current_segment_start_ms] AS NVARCHAR(30)) AS [current_segment_start_ms], "
                 + "CAST([is_running] AS INT) AS [is_running], "
-                + "[segments_json], "
+                + "[segments_json], [comment_text], "
                 + "CAST([client_updated_ms] AS NVARCHAR(30)) AS [client_updated_ms] "
                 + "FROM [diet_tracker_schema].[daily_stats_timers];'; END";
     }
@@ -313,6 +370,9 @@ public class DailyStatsQueryMaker {
     public static String upsertTimerQuery(TimerSession s) {
         if (s == null) return "SELECT 1 AS success;";
         long targetSecs = Math.max(0L, s.getTargetDurationMillis() / 1000L);
+        String commentText = s.getComment() != null ? s.getComment().trim() : "";
+        String sqlComment = commentText.isEmpty() ? "NULL" : "N'" + escapeSql(commentText) + "'";
+
         String innerSql = "MERGE [diet_tracker_schema].[daily_stats_timers] AS target "
                 + "USING (SELECT " + toSqlNVarChar(s.getId(), 64) + " AS [timer_id]) AS src "
                 + "ON target.[timer_id] = src.[timer_id] "
@@ -331,12 +391,13 @@ public class DailyStatsQueryMaker {
                 + "[current_segment_start_ms] = " + s.getCurrentSegmentStartEpochMs() + ", "
                 + "[is_running] = " + (s.isRunning() ? 1 : 0) + ", "
                 + "[segments_json] = N'" + escapeSql(s.segmentsToJsonString()) + "', "
+                + "[comment_text] = " + sqlComment + ", "
                 + "[client_updated_ms] = " + s.getLastUpdatedMs() + ", "
                 + "[updated_at] = SYSUTCDATETIME() "
                 + "WHEN NOT MATCHED THEN INSERT ("
                 + "[timer_id], [section_id], [day_date], [title], [category_name], [item_number], "
                 + "[item_name], [activity_name], [metric_id], [is_countdown], [target_seconds], "
-                + "[initial_start_ms], [current_segment_start_ms], [is_running], [segments_json], [client_updated_ms]"
+                + "[initial_start_ms], [current_segment_start_ms], [is_running], [segments_json], [comment_text], [client_updated_ms]"
                 + ") VALUES ("
                 + toSqlNVarChar(s.getId(), 64) + ", "
                 + toSqlNVarChar(s.getSection().getId(), 50) + ", "
@@ -353,11 +414,15 @@ public class DailyStatsQueryMaker {
                 + s.getCurrentSegmentStartEpochMs() + ", "
                 + (s.isRunning() ? 1 : 0) + ", "
                 + "N'" + escapeSql(s.segmentsToJsonString()) + "', "
+                + sqlComment + ", "
                 + s.getLastUpdatedMs()
                 + ");";
 
         return "SET NOCOUNT ON; IF OBJECT_ID(N'[diet_tracker_schema].[daily_stats_timers]', N'U') IS NOT NULL "
-                + "BEGIN EXEC sp_executesql N'" + escapeSql(innerSql) + "'; END; SELECT 1 AS success;";
+                + "BEGIN "
+                + "IF COL_LENGTH(N'diet_tracker_schema.daily_stats_timers', N'comment_text') IS NULL "
+                + "EXEC sp_executesql N'ALTER TABLE [diet_tracker_schema].[daily_stats_timers] ADD [comment_text] NVARCHAR(MAX) NULL;'; "
+                + "EXEC sp_executesql N'" + escapeSql(innerSql) + "'; END; SELECT 1 AS success;";
     }
 
     public static String deleteTimerQuery(String timerId) {

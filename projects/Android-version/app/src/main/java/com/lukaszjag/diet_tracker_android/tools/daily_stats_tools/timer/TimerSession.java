@@ -33,6 +33,7 @@ public class TimerSession {
     private long currentSegmentStartEpochMs;
     private boolean running;
     private final List<TimerSegment> completedSegments = new ArrayList<>();
+    private String comment;
     private long lastUpdatedMs;
 
     public TimerSession(
@@ -48,7 +49,7 @@ public class TimerSession {
             long targetDurationMillis) {
         this(UUID.randomUUID().toString(), section, sqlDate, categoryName, subcategoryNumber,
                 subcategoryName, activityName, metricId, title, countDownMode,
-                Math.max(0L, targetDurationMillis), 0L, 0L, false, null, System.currentTimeMillis());
+                Math.max(0L, targetDurationMillis), 0L, 0L, false, null, "", System.currentTimeMillis());
     }
 
     public TimerSession(
@@ -68,6 +69,30 @@ public class TimerSession {
             boolean running,
             List<TimerSegment> completedSegments,
             long lastUpdatedMs) {
+        this(id, section, sqlDate, categoryName, subcategoryNumber,
+                subcategoryName, activityName, metricId, title, countDownMode,
+                targetDurationMillis, initialStartEpochMs, currentSegmentStartEpochMs,
+                running, completedSegments, "", lastUpdatedMs);
+    }
+
+    public TimerSession(
+            String id,
+            DailyStatSection section,
+            String sqlDate,
+            String categoryName,
+            String subcategoryNumber,
+            String subcategoryName,
+            String activityName,
+            String metricId,
+            String title,
+            boolean countDownMode,
+            long targetDurationMillis,
+            long initialStartEpochMs,
+            long currentSegmentStartEpochMs,
+            boolean running,
+            List<TimerSegment> completedSegments,
+            String comment,
+            long lastUpdatedMs) {
         this.id = (id != null && !id.trim().isEmpty()) ? id : UUID.randomUUID().toString();
         this.section = (section != null && section != DailyStatSection.GENERAL_STATS)
                 ? section : DailyStatSection.LEARNING;
@@ -86,6 +111,7 @@ public class TimerSession {
         if (completedSegments != null) {
             this.completedSegments.addAll(completedSegments);
         }
+        this.comment = comment != null ? comment : "";
         this.lastUpdatedMs = lastUpdatedMs;
     }
 
@@ -116,6 +142,11 @@ public class TimerSession {
     public long getCurrentSegmentStartEpochMs() { return currentSegmentStartEpochMs; }
     public boolean isRunning() { return running; }
     public List<TimerSegment> getCompletedSegments() { return completedSegments; }
+    public String getComment() { return comment != null ? comment : ""; }
+    public void setComment(String comment) {
+        this.comment = comment != null ? comment : "";
+        this.lastUpdatedMs = System.currentTimeMillis();
+    }
     public long getLastUpdatedMs() { return lastUpdatedMs; }
 
     public void startOrResume(long nowMs) {
@@ -287,6 +318,9 @@ public class TimerSession {
             obj.put("initialStartEpochMs", initialStartEpochMs);
             obj.put("currentSegmentStartEpochMs", currentSegmentStartEpochMs);
             obj.put("running", running);
+            if (comment != null && !comment.isEmpty()) {
+                obj.put("comment", comment);
+            }
             obj.put("lastUpdatedMs", lastUpdatedMs);
 
             JSONArray arr = new JSONArray();
@@ -336,6 +370,8 @@ public class TimerSession {
         long initStart = obj.optLong("initialStartEpochMs", 0L);
         long curStart = obj.optLong("currentSegmentStartEpochMs", 0L);
         boolean isRun = obj.optBoolean("running", false);
+        String comment = (!obj.has("comment") || obj.isNull("comment"))
+                ? "" : obj.optString("comment", "");
         long updated = obj.optLong("lastUpdatedMs", 0L);
 
         List<TimerSegment> segs = new ArrayList<>();
@@ -347,7 +383,7 @@ public class TimerSession {
             }
         }
         return new TimerSession(id, sec, sqlDate, cat, subNum, subName, actName, metricId,
-                title, countDown, targetMs, initStart, curStart, isRun, segs, updated);
+                title, countDown, targetMs, initStart, curStart, isRun, segs, comment, updated);
     }
 
     public TimerSession copy() {
@@ -357,6 +393,6 @@ public class TimerSession {
         }
         return new TimerSession(id, section, sqlDate, categoryName, subcategoryNumber,
                 subcategoryName, activityName, metricId, title, countDownMode, targetDurationMillis,
-                initialStartEpochMs, currentSegmentStartEpochMs, running, segs, lastUpdatedMs);
+                initialStartEpochMs, currentSegmentStartEpochMs, running, segs, comment, lastUpdatedMs);
     }
 }

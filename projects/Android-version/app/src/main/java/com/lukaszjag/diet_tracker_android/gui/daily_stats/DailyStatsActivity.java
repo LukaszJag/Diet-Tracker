@@ -151,6 +151,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         applyStyle();
 
         TimerManager.ensureSchemaOnce(this);
+        DailyStatsAzureSync.ensureSchemaOnce(this);
         DailyStatsAzureSync.pullTemplatesFromAzure(this, (anyUpdated, err) -> runOnUiThread(() -> {
             if (anyUpdated) {
                 loadActiveSection();
@@ -317,6 +318,7 @@ public class DailyStatsActivity extends AppCompatActivity {
                 onStructuredTableMutated();
             }
             @Override public void onSubcategoryOgolneEditClicked(LearningCategory category, LearningSubcategory subcategory) { showEditOgolneLabelDialog(subcategory); }
+            @Override public void onGameCommentClicked(LearningCategory category, LearningSubcategory subcategory) { showEditGameCommentDialog(subcategory); }
             @Override public void onSumaClicked() { showSumaBreakdownDialog(); }
             @Override public void onSumaEditClicked() { showEditSumaLabelDialog(); }
             @Override public void onKomentarzClicked() { showEditCommentDialog(); }
@@ -1118,6 +1120,20 @@ public class DailyStatsActivity extends AppCompatActivity {
             etOg.setVisibility(View.GONE);
         }
 
+        boolean showGameComment = (activeSection == DailyStatSection.GAMING);
+        TextView lblComment = new TextView(this);
+        lblComment.setText("Comment:");
+        lblComment.setPadding(0, pad / 2, 0, 0);
+        EditText etComment = new EditText(this);
+        etComment.setHint("Write comment about this game...");
+        etComment.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        etComment.setMinLines(2);
+        etComment.setText(subcategory.getComment());
+        if (showGameComment) {
+            ll.addView(lblComment);
+            ll.addView(etComment);
+        }
+
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Edit Item")
                 .setView(ll)
@@ -1125,6 +1141,10 @@ public class DailyStatsActivity extends AppCompatActivity {
                     subcategory.setNumber(etNum.getText().toString().trim());
                     subcategory.setName(etName.getText().toString().trim());
                     if (!hideOgolne) subcategory.setOgolneLabel(etOg.getText().toString().trim());
+                    if (showGameComment) {
+                        subcategory.setComment(etComment.getText().toString().trim());
+                        TimerManager.syncGamingCommentToActiveTimers(this, currentSqlDate, subcategory);
+                    }
                     if (activeSection == DailyStatSection.HOBBY) {
                         for (LearningCategory hc : currentHobbyTable.getCategories()) {
                             if (hc.getSubcategories().contains(subcategory)) {
@@ -1141,8 +1161,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        styleDialogLabels(lblNum, lblName, lblOg);
-        styleDialogEditTexts(etNum, etName, etOg);
+        styleDialogLabels(lblNum, lblName, lblOg, lblComment);
+        styleDialogEditTexts(etNum, etName, etOg, etComment);
     }
 
     private void showAddSubcategoryDialog(@Nullable LearningCategory presetCategory) {
@@ -2237,6 +2257,13 @@ public class DailyStatsActivity extends AppCompatActivity {
         TextView lblTarget = new TextView(this); lblTarget.setText("Target:"); lblTarget.setPadding(0, pad / 2, 0, 0); ll.addView(lblTarget);
         EditText etTarget = new EditText(this); etTarget.setText("x'"); ll.addView(etTarget);
 
+        TextView lblComment = new TextView(this); lblComment.setText("Comment (optional):"); lblComment.setPadding(0, pad / 2, 0, 0); ll.addView(lblComment);
+        EditText etComment = new EditText(this);
+        etComment.setHint("Write comment about this game...");
+        etComment.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        etComment.setMinLines(2);
+        ll.addView(etComment);
+
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Add Game")
                 .setView(sv)
@@ -2250,16 +2277,18 @@ public class DailyStatsActivity extends AppCompatActivity {
                     LearningMetric metric = new LearningMetric(LearningMetric.MetricType.TIME, target);
                     int totalMins = parseSafeInt(etHours.getText().toString()) * 60 + parseSafeInt(etMinutes.getText().toString());
                     if (totalMins > 0) metric.addEntry(totalMins);
-                    games.add(new LearningSubcategory(num, name,
-                            Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(metric)))));
+                    LearningSubcategory gameSub = new LearningSubcategory(num, name,
+                            Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(metric))));
+                    gameSub.setComment(etComment.getText().toString().trim());
+                    games.add(gameSub);
                     onStructuredTableMutated();
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
-        styleDialogLabels(lblNum, lblName, lblTime, lblTarget);
-        styleDialogEditTexts(etNum, etName, etHours, etMinutes, etTarget);
+        styleDialogLabels(lblNum, lblName, lblTime, lblTarget, lblComment);
+        styleDialogEditTexts(etNum, etName, etHours, etMinutes, etTarget, etComment);
     }
 
     private void showGamingActionsDialog(LearningCategory category, LearningSubcategory gameSub) {
@@ -2267,7 +2296,7 @@ public class DailyStatsActivity extends AppCompatActivity {
         int idx = games.indexOf(gameSub);
 
         String[] options = new String[]{
-                "Add time", "Edit game (# & name)",
+                "Add time", "Add / Edit comment", "Edit game (#, name & comment)",
                 gameSub.isChecked() ? "Unmark Done" : "Mark Game Done ✓",
                 "Move game up", "Move game down", "Clear logged time", "Delete game"
         };
@@ -2280,17 +2309,18 @@ public class DailyStatsActivity extends AppCompatActivity {
                             showAddMetricDialog("Gaming > " + gameSub.getNumber() + ". " + gameSub.getName(),
                                     gameSub.getActivities().get(0).getMetrics().get(0));
                         }
-                    } else if (which == 1) showEditSubcategoryTextDialog(gameSub);
-                    else if (which == 2) { gameSub.setChecked(!gameSub.isChecked()); onStructuredTableMutated(); }
-                    else if (which == 3 && idx > 0) { Collections.swap(games, idx, idx - 1); onStructuredTableMutated(); }
-                    else if (which == 4 && idx >= 0 && idx < games.size() - 1) { Collections.swap(games, idx, idx + 1); onStructuredTableMutated(); }
-                    else if (which == 5) {
+                    } else if (which == 1) showEditGameCommentDialog(gameSub);
+                    else if (which == 2) showEditSubcategoryTextDialog(gameSub);
+                    else if (which == 3) { gameSub.setChecked(!gameSub.isChecked()); onStructuredTableMutated(); }
+                    else if (which == 4 && idx > 0) { Collections.swap(games, idx, idx - 1); onStructuredTableMutated(); }
+                    else if (which == 5 && idx >= 0 && idx < games.size() - 1) { Collections.swap(games, idx, idx + 1); onStructuredTableMutated(); }
+                    else if (which == 6) {
                         for (LearningActivityRow act : gameSub.getActivities()) {
                             for (LearningMetric m : act.getMetrics()) m.clearLogged();
                         }
                         gameSub.setChecked(false);
                         onStructuredTableMutated();
-                    } else if (which == 6) {
+                    } else if (which == 7) {
                         games.remove(gameSub);
                         onStructuredTableMutated();
                     }
@@ -2299,6 +2329,46 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dialog.show();
         ThemeHelper.styleAlertDialog(dialog);
+    }
+
+    private void showEditGameCommentDialog(LearningSubcategory gameSub) {
+        if (gameSub == null) return;
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+
+        TextView lbl = new TextView(this);
+        lbl.setText("Comment for " + gameSub.getNumber() + ". " + gameSub.getName() + ":");
+        ll.addView(lbl);
+
+        EditText et = new EditText(this);
+        et.setMinLines(3);
+        et.setHint("Write comment about this game...");
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        et.setText(gameSub.getComment());
+        et.setSelection(et.getText().length());
+        ll.addView(et);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Game Comment (" + currentSqlDate + ")")
+                .setView(ll)
+                .setPositiveButton("Save", (d, w) -> {
+                    gameSub.setComment(et.getText().toString().trim());
+                    TimerManager.syncGamingCommentToActiveTimers(this, currentSqlDate, gameSub);
+                    onStructuredTableMutated();
+                })
+                .setNeutralButton("Clear", (d, w) -> {
+                    gameSub.setComment("");
+                    TimerManager.syncGamingCommentToActiveTimers(this, currentSqlDate, gameSub);
+                    onStructuredTableMutated();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        ThemeHelper.styleAlertDialog(dialog);
+        styleDialogLabels(lbl);
+        styleDialogEditTexts(et);
     }
 
     private void renumberGames() {
@@ -2434,6 +2504,10 @@ public class DailyStatsActivity extends AppCompatActivity {
         for (LearningCategory cat : table.getCategories()) {
             for (LearningSubcategory sub : cat.getSubcategories()) {
                 sub.setChecked(false);
+                sub.setComment("");
+                if (activeSection == DailyStatSection.GAMING) {
+                    TimerManager.syncGamingCommentToActiveTimers(this, currentSqlDate, sub);
+                }
                 for (LearningActivityRow act : sub.getActivities()) {
                     for (LearningMetric m : act.getMetrics()) m.clearLogged();
                 }
@@ -2812,6 +2886,25 @@ public class DailyStatsActivity extends AppCompatActivity {
         durRow.addView(etMin);
         ll.addView(durRow);
 
+        final EditText etGameComment;
+        final TextView lblGameComment;
+        if (activeSection == DailyStatSection.GAMING && sub != null) {
+            lblGameComment = new TextView(this);
+            lblGameComment.setText("Game Comment (optional):");
+            lblGameComment.setPadding(0, pad / 2, 0, 0);
+            ll.addView(lblGameComment);
+
+            etGameComment = new EditText(this);
+            etGameComment.setHint("Write comment about this game...");
+            etGameComment.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            etGameComment.setMinLines(2);
+            etGameComment.setText(sub.getComment());
+            ll.addView(etGameComment);
+        } else {
+            lblGameComment = null;
+            etGameComment = null;
+        }
+
         final boolean[] isCountdown = {true};
         int secColor = TimerManager.getSectionTimerColor(this, activeSection);
         Runnable refresh = () -> {
@@ -2838,6 +2931,13 @@ public class DailyStatsActivity extends AppCompatActivity {
                         targetMs = defMins * 60_000L;
                     }
 
+                    String initialComment = (etGameComment != null) ? etGameComment.getText().toString().trim() : null;
+                    if (activeSection == DailyStatSection.GAMING && sub != null && initialComment != null
+                            && !initialComment.equals(sub.getComment().trim())) {
+                        sub.setComment(initialComment);
+                        onStructuredTableMutated();
+                    }
+
                     TimerSession created = TimerManager.startNewTimer(
                             this,
                             activeSection,
@@ -2849,7 +2949,8 @@ public class DailyStatsActivity extends AppCompatActivity {
                             metric != null ? metric.getId() : "",
                             title,
                             isCountdown[0],
-                            targetMs
+                            targetMs,
+                            initialComment
                     );
                     updateTimersToolbarButton();
                     Intent intent = new Intent(DailyStatsActivity.this, TimersActivity.class);
@@ -2860,8 +2961,16 @@ public class DailyStatsActivity extends AppCompatActivity {
                 .create();
         dlg.show();
         ThemeHelper.styleAlertDialog(dlg);
-        styleDialogLabels(tvInfo);
-        styleDialogEditTexts(etHrs, etMin);
+        if (lblGameComment != null) {
+            styleDialogLabels(tvInfo, lblGameComment);
+        } else {
+            styleDialogLabels(tvInfo);
+        }
+        if (etGameComment != null) {
+            styleDialogEditTexts(etHrs, etMin, etGameComment);
+        } else {
+            styleDialogEditTexts(etHrs, etMin);
+        }
     }
 
     private void updateTimersToolbarButton() {

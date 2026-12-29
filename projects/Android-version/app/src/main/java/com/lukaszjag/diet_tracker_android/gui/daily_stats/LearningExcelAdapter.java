@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.lukaszjag.diet_tracker_android.R;
@@ -83,6 +84,7 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
         void onSubcategoryLongPressed(LearningCategory category, LearningSubcategory subcategory);
         void onSubcategoryCheckToggled(LearningCategory category, LearningSubcategory subcategory);
         void onSubcategoryOgolneEditClicked(LearningCategory category, LearningSubcategory subcategory);
+        void onGameCommentClicked(LearningCategory category, LearningSubcategory subcategory);
         void onSumaClicked();
         void onSumaEditClicked();
         void onKomentarzClicked();
@@ -710,6 +712,39 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             }
         }
 
+        if (h.tvComment != null) {
+            if (table.isGamingMode()) {
+                String gameComment = sub.getComment() != null ? sub.getComment().trim() : "";
+                h.tvComment.setVisibility(View.VISIBLE);
+                if (gameComment.isEmpty()) {
+                    h.tvComment.setText("+ Add comment...");
+                    h.tvComment.setTextColor(sub.isChecked() ? dimmedChecked : plusColor);
+                    h.tvComment.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                    h.tvComment.setPaintFlags(h.tvComment.getPaintFlags() & (~Paint.STRIKE_THRU_TEXT_FLAG));
+                } else {
+                    String prefix = "Komentarz: ";
+                    String full = prefix + gameComment;
+                    SpannableString span = new SpannableString(full);
+                    int prefixColor = sub.isChecked() ? dimmedChecked : accentColor;
+                    span.setSpan(new ForegroundColorSpan(prefixColor), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    h.tvComment.setTextColor(sub.isChecked() ? dimmedChecked : activityText);
+                    h.tvComment.setText(span);
+                    h.tvComment.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                    if (sub.isChecked()) {
+                        h.tvComment.setPaintFlags(h.tvComment.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+                    } else {
+                        h.tvComment.setPaintFlags(h.tvComment.getPaintFlags() & (~Paint.STRIKE_THRU_TEXT_FLAG));
+                    }
+                }
+                h.tvComment.setOnClickListener(v -> {
+                    if (listener != null) listener.onGameCommentClicked(cat, sub);
+                });
+            } else {
+                h.tvComment.setVisibility(View.GONE);
+                h.tvComment.setOnClickListener(null);
+            }
+        }
+
         int subMins = sub.getTotalMinutes();
         int subPages = sub.getTotalPages();
         boolean showOgolne = (subMins > 0 || subPages > 0)
@@ -929,6 +964,33 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             actRow.addView(metricsCol);
             h.llActivities.addView(actRow);
         }
+
+        if (table.isGamingMode()) {
+            View cDiv = new View(ctx);
+            cDiv.setBackgroundColor(borderColor);
+            h.llActivities.addView(cDiv, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, oneDp));
+
+            String gameComment = sub.getComment() != null ? sub.getComment().trim() : "";
+            TextView tvCommentCell = new TextView(ctx);
+            tvCommentCell.setText(gameComment.isEmpty() ? "+ Add comment..." : ("Komentarz: " + gameComment));
+            tvCommentCell.setTextColor(gameComment.isEmpty()
+                    ? ColorUtils.setAlphaComponent(baseTextColor, 175)
+                    : baseTextColor);
+            tvCommentCell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            tvCommentCell.setPadding(padH, padV, padH, padV);
+            tvCommentCell.setMinimumHeight(dpToPx(ctx, 26));
+            tvCommentCell.setGravity(Gravity.CENTER_VERTICAL);
+            tvCommentCell.setBackgroundColor(catBg);
+            if (sub.isChecked() && !gameComment.isEmpty()) {
+                tvCommentCell.setPaintFlags(tvCommentCell.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+            }
+            tvCommentCell.setOnClickListener(v -> {
+                if (listener != null) listener.onGameCommentClicked(cat, sub);
+            });
+            h.llActivities.addView(tvCommentCell, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
     }
 
     private void bindExcelFooter(FooterRowVH h, boolean isSuma) {
@@ -1032,6 +1094,7 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
         final TextView tvCheck;
         final ImageButton btnMenu;
         final LinearLayout llActivities;
+        final TextView tvComment;
         final TextView tvSummary;
         final View divider;
 
@@ -1042,6 +1105,7 @@ public class LearningExcelAdapter extends RecyclerView.Adapter<RecyclerView.View
             tvCheck = itemView.findViewById(R.id.tvLearningDarkSubCheck);
             btnMenu = itemView.findViewById(R.id.btnLearningDarkSubMenu);
             llActivities = itemView.findViewById(R.id.llLearningDarkActivities);
+            tvComment = itemView.findViewById(R.id.tvLearningDarkSubComment);
             tvSummary = itemView.findViewById(R.id.tvLearningDarkSubSummary);
             divider = itemView.findViewById(R.id.viewLearningDarkSubDivider);
         }

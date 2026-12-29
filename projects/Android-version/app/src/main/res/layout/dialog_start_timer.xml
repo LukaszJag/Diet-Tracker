@@ -52,10 +52,20 @@
             android:id="@+id/etStartTimerCustomName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="8dp"
             android:hint="Custom label / new item name (optional)"
             android:inputType="textCapSentences"
             android:maxLines="1" />
+
+        <EditText
+            android:id="@+id/etStartTimerComment"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:hint="Game comment (optional)"
+            android:inputType="textCapSentences|textMultiLine"
+            android:minLines="1"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvStartTimerModeLbl"

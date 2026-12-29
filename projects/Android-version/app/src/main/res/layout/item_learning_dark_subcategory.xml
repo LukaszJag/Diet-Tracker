@@ -56,6 +56,21 @@
         android:paddingEnd="10dp"
         android:paddingBottom="6dp" />
 
+    <!-- Optional Game Comment (Gaming mode) -->
+    <TextView
+        android:id="@+id/tvLearningDarkSubComment"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:lineSpacingExtra="2dp"
+        android:paddingStart="10dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp"
+        android:textColor="#B5B5B5"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <!-- Optional Ogólnie summary when logged > 0 -->
     <TextView
         android:id="@+id/tvLearningDarkSubSummary"

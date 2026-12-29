@@ -22,6 +22,7 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -130,13 +131,36 @@ public class GamingStorage {
 
             String target = "x'";
             int loggedMins = 0;
-            if (lines.length > 1) {
-                String timeLine = lines[1].trim();
-                int slashIdx = timeLine.indexOf('/');
-                if (slashIdx >= 0 && slashIdx + 1 < timeLine.length()) {
-                    target = timeLine.substring(slashIdx + 1).trim();
+            boolean parsedTimeLine = false;
+            StringBuilder commentSb = new StringBuilder();
+            for (int i = 1; i < lines.length; i++) {
+                String ln = lines[i].trim();
+                if (ln.isEmpty()) continue;
+
+                String lower = ln.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("komentarz:") || lower.startsWith("comment:")) {
+                    String cVal = ln.substring(ln.indexOf(':') + 1).trim();
+                    if (!cVal.isEmpty()) {
+                        if (commentSb.length() > 0) commentSb.append("\n");
+                        commentSb.append(cVal);
+                    }
+                    continue;
                 }
-                loggedMins = StatsDurationParser.parseDurationMinutes(timeLine);
+
+                if (!parsedTimeLine && (ln.contains("'") || ln.contains("\"") || ln.contains("/") || ln.startsWith("->"))) {
+                    int slashIdx = ln.indexOf('/');
+                    if (slashIdx >= 0 && slashIdx + 1 < ln.length()) {
+                        target = ln.substring(slashIdx + 1).trim();
+                    }
+                    loggedMins = StatsDurationParser.parseDurationMinutes(ln);
+                    parsedTimeLine = true;
+                } else {
+                    String cLine = ln.startsWith("->") ? ln.substring(2).trim() : ln;
+                    if (!cLine.isEmpty()) {
+                        if (commentSb.length() > 0) commentSb.append("\n");
+                        commentSb.append(cLine);
+                    }
+                }
             }
 
             LearningMetric metric = new LearningMetric(LearningMetric.MetricType.TIME, target);
@@ -146,6 +170,7 @@ public class GamingStorage {
             LearningSubcategory sub = new LearningSubcategory(
                     num, name,
                     Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(metric))));
+            sub.setComment(commentSb.toString().trim());
             sub.setChecked(item.isChecked());
             games.add(sub);
         }
@@ -170,6 +195,9 @@ public class GamingStorage {
                     for (LearningMetric m : act.getMetrics()) {
                         sb.append("\n").append(m.getDisplayText());
                     }
+                }
+                if (!sub.getComment().trim().isEmpty()) {
+                    sb.append("\nKomentarz: ").append(sub.getComment().trim());
                 }
                 sb.append("\n");
             }

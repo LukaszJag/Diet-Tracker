@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -104,6 +105,10 @@ public class TimersActivity extends AppCompatActivity {
     private Button btnFullReset;
     private Button btnFullStopSave;
     private Button btnFullDiscard;
+    private View llFullCommentBox;
+    private TextView tvFullCommentTitle;
+    private TextView tvFullComment;
+    private Button btnFullEditComment;
     private TextView tvFullTotalSum;
     private LinearLayout llFullSegmentsList;
 
@@ -128,15 +133,18 @@ public class TimersActivity extends AppCompatActivity {
         final Button btnPausePlay;
         final TextView tvStartStamp;
         final TextView tvSegmentsMini;
+        final TextView tvComment;
 
         SplitCardBinding(String timerId, TimerCircleView circleView, TextView tvClock,
-                         Button btnPausePlay, TextView tvStartStamp, TextView tvSegmentsMini) {
+                         Button btnPausePlay, TextView tvStartStamp, TextView tvSegmentsMini,
+                         TextView tvComment) {
             this.timerId = timerId;
             this.circleView = circleView;
             this.tvClock = tvClock;
             this.btnPausePlay = btnPausePlay;
             this.tvStartStamp = tvStartStamp;
             this.tvSegmentsMini = tvSegmentsMini;
+            this.tvComment = tvComment;
         }
     }
 
@@ -148,12 +156,13 @@ public class TimersActivity extends AppCompatActivity {
         final String activityName;
         final String metricId;
         final String displayLabel;
+        final String comment;
         final int targetMinutes;
         final boolean customNew;
 
         TimerTargetOption(DailyStatSection section, String categoryName, String subNumber,
                           String subName, String activityName, String metricId,
-                          String displayLabel, int targetMinutes, boolean customNew) {
+                          String displayLabel, String comment, int targetMinutes, boolean customNew) {
             this.section = section;
             this.categoryName = categoryName;
             this.subNumber = subNumber;
@@ -161,6 +170,7 @@ public class TimersActivity extends AppCompatActivity {
             this.activityName = activityName;
             this.metricId = metricId;
             this.displayLabel = displayLabel;
+            this.comment = comment != null ? comment : "";
             this.targetMinutes = targetMinutes;
             this.customNew = customNew;
         }
@@ -237,6 +247,10 @@ public class TimersActivity extends AppCompatActivity {
         btnFullReset = findViewById(R.id.btnFullTimerReset);
         btnFullStopSave = findViewById(R.id.btnFullTimerStopSave);
         btnFullDiscard = findViewById(R.id.btnFullTimerDiscard);
+        llFullCommentBox = findViewById(R.id.llFullTimerCommentBox);
+        tvFullCommentTitle = findViewById(R.id.tvFullTimerCommentTitle);
+        tvFullComment = findViewById(R.id.tvFullTimerComment);
+        btnFullEditComment = findViewById(R.id.btnFullTimerEditComment);
         tvFullTotalSum = findViewById(R.id.tvFullTimerTotalSum);
         llFullSegmentsList = findViewById(R.id.llFullTimerSegmentsList);
     }
@@ -438,6 +452,7 @@ public class TimersActivity extends AppCompatActivity {
                 Button btnDiscard = card.findViewById(R.id.btnCardDiscard);
                 TextView tvStartStamp = card.findViewById(R.id.tvCardStartStamp);
                 TextView tvSegMini = card.findViewById(R.id.tvCardSegmentsMini);
+                TextView tvCardComment = card.findViewById(R.id.tvCardComment);
                 TimerCircleView circleView = card.findViewById(R.id.cardCircleView);
                 TextView tvClock = card.findViewById(R.id.tvCardClock);
                 Button btnPausePlay = card.findViewById(R.id.btnCardPausePlay);
@@ -457,6 +472,19 @@ public class TimersActivity extends AppCompatActivity {
 
                 tvStartStamp.setTextColor(secColor);
                 tvSegMini.setTextColor(textMuted);
+
+                if (tvCardComment != null) {
+                    if (session.getSection() == DailyStatSection.GAMING) {
+                        tvCardComment.setVisibility(View.VISIBLE);
+                        String cTxt = session.getComment().trim();
+                        tvCardComment.setText(cTxt.isEmpty() ? "+ Add comment..." : ("Komentarz: " + cTxt));
+                        tvCardComment.setTextColor(cTxt.isEmpty() ? textMuted : textPrimary);
+                        tvCardComment.setOnClickListener(v -> showEditRunningTimerCommentDialog(session));
+                    } else {
+                        tvCardComment.setVisibility(View.GONE);
+                        tvCardComment.setOnClickListener(null);
+                    }
+                }
 
                 circleView.setRingColor(secColor);
                 circleView.setTrackColor(trackCol);
@@ -492,7 +520,7 @@ public class TimersActivity extends AppCompatActivity {
                 btnStopSave.setOnClickListener(v -> showStopAndSaveDialog(session));
 
                 splitBindings.add(new SplitCardBinding(
-                        session.getId(), circleView, tvClock, btnPausePlay, tvStartStamp, tvSegMini));
+                        session.getId(), circleView, tvClock, btnPausePlay, tvStartStamp, tvSegMini, tvCardComment));
                 rowLayout.addView(card);
             }
             targetContainer.addView(rowLayout);
@@ -611,6 +639,31 @@ public class TimersActivity extends AppCompatActivity {
         btnFullStopSave.setOnClickListener(v -> showStopAndSaveDialog(active));
         btnFullDiscard.setOnClickListener(v -> confirmDiscardTimer(active));
 
+        if (llFullCommentBox != null) {
+            if (active.getSection() == DailyStatSection.GAMING) {
+                llFullCommentBox.setVisibility(View.VISIBLE);
+                int boxBg = dark ? Color.parseColor("#161B21") : controlBg;
+                GradientDrawable cBoxGd = new GradientDrawable();
+                cBoxGd.setCornerRadius(dpToPxFloat(8f));
+                cBoxGd.setColor(boxBg);
+                llFullCommentBox.setBackground(cBoxGd);
+                if (tvFullCommentTitle != null) tvFullCommentTitle.setTextColor(secColor);
+                if (tvFullComment != null) {
+                    String cTxt = active.getComment().trim();
+                    tvFullComment.setText(cTxt.isEmpty() ? "+ Tap to add comment..." : cTxt);
+                    tvFullComment.setTextColor(cTxt.isEmpty() ? textMuted : textPrimary);
+                }
+                if (btnFullEditComment != null) {
+                    stylePillButton(btnFullEditComment, secColor, getContrastText(secColor), 8f);
+                    btnFullEditComment.setOnClickListener(v -> showEditRunningTimerCommentDialog(active));
+                }
+                llFullCommentBox.setOnClickListener(v -> showEditRunningTimerCommentDialog(active));
+            } else {
+                llFullCommentBox.setVisibility(View.GONE);
+                llFullCommentBox.setOnClickListener(null);
+            }
+        }
+
         renderFullSegmentsList(active, now, secColor);
     }
 
@@ -655,6 +708,10 @@ public class TimersActivity extends AppCompatActivity {
                 String mini = s.getCompactSegmentsSummary(now);
                 b.tvSegmentsMini.setText(mini);
                 b.tvSegmentsMini.setVisibility(mini.isEmpty() ? View.GONE : View.VISIBLE);
+                if (b.tvComment != null && s.getSection() == DailyStatSection.GAMING) {
+                    String cTxt = s.getComment().trim();
+                    b.tvComment.setText(cTxt.isEmpty() ? "+ Add comment..." : ("Komentarz: " + cTxt));
+                }
             }
         } else {
             TimerSession active = findInActive(selectedTabTimerId);
@@ -663,6 +720,10 @@ public class TimersActivity extends AppCompatActivity {
                 tvFullClock.setText(active.getDisplayClockText(now));
                 btnFullPausePlay.setText(active.isRunning() ? "||" : "\u25B6");
                 tvFullStartStamp.setText("Start: " + active.getStartTimestampFormatted());
+                if (tvFullComment != null && active.getSection() == DailyStatSection.GAMING) {
+                    String cTxt = active.getComment().trim();
+                    tvFullComment.setText(cTxt.isEmpty() ? "+ Tap to add comment..." : cTxt);
+                }
                 int secColor = TimerManager.getSectionTimerColor(this, active.getSection());
                 renderFullSegmentsList(active, now, secColor);
             }
@@ -718,6 +779,47 @@ public class TimersActivity extends AppCompatActivity {
         ThemeHelper.styleAlertDialog(dlg);
     }
 
+    private void showEditRunningTimerCommentDialog(TimerSession session) {
+        if (session == null) return;
+        int pad = dpToPx(16);
+        LinearLayout ll = new LinearLayout(this);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        ll.setPadding(pad, pad, pad, pad);
+
+        TextView lbl = new TextView(this);
+        lbl.setText("Comment for " + session.getTitle() + ":");
+        ll.addView(lbl);
+
+        EditText et = new EditText(this);
+        et.setMinLines(3);
+        et.setHint("Write comment about this game...");
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        et.setText(session.getComment());
+        et.setSelection(et.getText().length());
+        ll.addView(et);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Game Comment (Timer Running)")
+                .setView(ll)
+                .setPositiveButton("Save", (d, w) -> {
+                    TimerManager.updateTimerComment(this, session.getId(), et.getText().toString().trim());
+                    rebuildUi();
+                })
+                .setNeutralButton("Clear", (d, w) -> {
+                    TimerManager.updateTimerComment(this, session.getId(), "");
+                    rebuildUi();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.show();
+        ThemeHelper.styleAlertDialog(dlg);
+        int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+        int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+        int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+        lbl.setTextColor(sText);
+        ThemeHelper.applyEditTextColors(et, pText, sText, accent);
+    }
+
     private void showStopAndSaveDialog(TimerSession session) {
         long now = System.currentTimeMillis();
         TimerSession previewCopy = session.copy();
@@ -736,6 +838,62 @@ public class TimersActivity extends AppCompatActivity {
             msg.append("  ").append(i + 1).append(". ").append(ts.getSingleDisplay()).append("\n");
         }
         msg.append("\nTotal: ").append(StatsDurationParser.formatMinutes(totalMins));
+
+        if (session.getSection() == DailyStatSection.GAMING) {
+            int pad = dpToPx(16);
+            ScrollView sv = new ScrollView(this);
+            LinearLayout ll = new LinearLayout(this);
+            ll.setOrientation(LinearLayout.VERTICAL);
+            ll.setPadding(pad, pad / 2, pad, pad / 2);
+            sv.addView(ll);
+
+            TextView tvMsg = new TextView(this);
+            tvMsg.setText(msg.toString());
+            tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            ll.addView(tvMsg);
+
+            TextView lblComment = new TextView(this);
+            lblComment.setText("Game Comment (optional):");
+            lblComment.setPadding(0, pad / 2, 0, 0);
+            ll.addView(lblComment);
+
+            EditText etComment = new EditText(this);
+            etComment.setMinLines(2);
+            etComment.setHint("Write comment about this game...");
+            etComment.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            etComment.setText(session.getComment());
+            etComment.setSelection(etComment.getText().length());
+            ll.addView(etComment);
+
+            AlertDialog dlg = new AlertDialog.Builder(this)
+                    .setTitle("Stop & Save to Daily stats")
+                    .setView(sv)
+                    .setPositiveButton("Save to Section", (d, w) -> {
+                        String editedComment = etComment.getText().toString().trim();
+                        TimerManager.StopSaveResult res = TimerManager.stopAndSaveTimer(
+                                this, session.getId(), null, null, null, null, null, null, null, editedComment);
+                        if (res != null) {
+                            Toast.makeText(this, "Saved " + StatsDurationParser.formatMinutes(res.totalMinutes)
+                                    + " (" + res.intervals.size() + " stamp(s)) to " + res.targetLabel, Toast.LENGTH_LONG).show();
+                        }
+                        rebuildUi();
+                    })
+                    .setNeutralButton("Change Target", (d, w) -> {
+                        TimerManager.updateTimerComment(this, session.getId(), etComment.getText().toString().trim());
+                        showReassignTargetAndSaveDialog(session);
+                    })
+                    .setNegativeButton("Keep Running", null)
+                    .create();
+            dlg.show();
+            ThemeHelper.styleAlertDialog(dlg);
+            int pText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_PRIMARY_TEXT);
+            int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
+            int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
+            tvMsg.setTextColor(sText);
+            lblComment.setTextColor(sText);
+            ThemeHelper.applyEditTextColors(etComment, pText, sText, accent);
+            return;
+        }
 
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Stop & Save to Daily stats")
@@ -841,6 +999,7 @@ public class TimersActivity extends AppCompatActivity {
         Spinner spSection = view.findViewById(R.id.spStartTimerSection);
         Spinner spTarget = view.findViewById(R.id.spStartTimerTarget);
         EditText etCustomName = view.findViewById(R.id.etStartTimerCustomName);
+        EditText etStartComment = view.findViewById(R.id.etStartTimerComment);
         Button btnStopwatch = view.findViewById(R.id.btnStartModeStopwatch);
         Button btnCountdown = view.findViewById(R.id.btnStartModeCountdown);
         View llDurationRow = view.findViewById(R.id.llStartTimerDurationRow);
@@ -880,6 +1039,9 @@ public class TimersActivity extends AppCompatActivity {
         spSection.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
                 DailyStatSection sec = TIMER_SECTIONS.get(pos);
+                if (etStartComment != null) {
+                    etStartComment.setVisibility(sec == DailyStatSection.GAMING ? View.VISIBLE : View.GONE);
+                }
                 targetOptions.clear();
                 targetOptions.addAll(loadTargetOptionsForSection(sec, targetDate));
                 ArrayAdapter<TimerTargetOption> tAd = new ArrayAdapter<>(
@@ -900,6 +1062,9 @@ public class TimersActivity extends AppCompatActivity {
                         etSeconds.setText("0");
                     }
                     etCustomName.setHint(opt.customNew ? "Enter item name..." : "Optional custom title");
+                    if (etStartComment != null) {
+                        etStartComment.setText(opt.customNew ? "" : opt.comment);
+                    }
                 }
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
@@ -920,6 +1085,8 @@ public class TimersActivity extends AppCompatActivity {
                     String metricId = opt != null ? opt.metricId : "";
                     String title = !customName.isEmpty() ? customName
                             : ((opt != null && !opt.customNew) ? opt.displayLabel : sec.getDisplayName());
+                    String initialComment = (sec == DailyStatSection.GAMING && etStartComment != null)
+                            ? etStartComment.getText().toString().trim() : null;
 
                     long targetMs = 0L;
                     if (isCountdown[0]) {
@@ -934,7 +1101,7 @@ public class TimersActivity extends AppCompatActivity {
 
                     TimerSession created = TimerManager.startNewTimer(
                             this, sec, targetDate, catName, subNum, subName, actName, metricId,
-                            title, isCountdown[0], targetMs);
+                            title, isCountdown[0], targetMs, initialComment);
                     selectedTabTimerId = created.getId();
                     rebuildUi();
                 })
@@ -947,6 +1114,7 @@ public class TimersActivity extends AppCompatActivity {
         int sText = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_SECONDARY_TEXT);
         int accent = AppSettings.getAppColorByKey(this, AppColorConfig.KEY_ACCENT);
         ThemeHelper.applyEditTextColors(etCustomName, pText, sText, accent);
+        if (etStartComment != null) ThemeHelper.applyEditTextColors(etStartComment, pText, sText, accent);
         ThemeHelper.applyEditTextColors(etHours, pText, sText, accent);
         ThemeHelper.applyEditTextColors(etMinutes, pText, sText, accent);
         ThemeHelper.applyEditTextColors(etSeconds, pText, sText, accent);
@@ -988,12 +1156,12 @@ public class TimersActivity extends AppCompatActivity {
 
                     list.add(new TimerTargetOption(
                             section, cat.getName(), sub.getNumber(), sub.getName(),
-                            act.getName(), chosen.getId(), lbl.toString(), tgtMins, false));
+                            act.getName(), chosen.getId(), lbl.toString(), sub.getComment(), tgtMins, false));
                 }
             }
         }
         list.add(new TimerTargetOption(
-                section, "", "", "", "", "", "+ New / Custom Item...", 20, true));
+                section, "", "", "", "", "", "+ New / Custom Item...", "", 20, true));
         return list;
     }
 

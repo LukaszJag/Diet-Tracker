@@ -162,6 +162,23 @@ public class TimerManager {
             String title,
             boolean countDownMode,
             long targetDurationMillis) {
+        return startNewTimer(context, section, sqlDate, categoryName, subcategoryNumber,
+                subcategoryName, activityName, metricId, title, countDownMode, targetDurationMillis, null);
+    }
+
+    public static synchronized TimerSession startNewTimer(
+            Context context,
+            DailyStatSection section,
+            String sqlDate,
+            String categoryName,
+            String subcategoryNumber,
+            String subcategoryName,
+            String activityName,
+            String metricId,
+            String title,
+            boolean countDownMode,
+            long targetDurationMillis,
+            String initialComment) {
 
         ensureLoaded(context);
         String safeDate = (sqlDate != null && !sqlDate.trim().isEmpty())
@@ -171,6 +188,24 @@ public class TimerManager {
                 section, safeDate, categoryName, subcategoryNumber,
                 subcategoryName, activityName, metricId, title,
                 countDownMode, targetDurationMillis);
+
+        if (section == DailyStatSection.GAMING) {
+            if (initialComment != null) {
+                String clean = initialComment.trim();
+                session.setComment(clean);
+                syncTimerCommentToGamingStorage(context, session);
+            } else {
+                LearningExcelTable gamingTable = GamingStorage.loadTable(context, safeDate);
+                LearningSubcategory existing = findMatchingGameInTable(
+                        gamingTable, metricId, categoryName, subcategoryNumber, subcategoryName);
+                if (existing != null && !existing.getComment().trim().isEmpty()) {
+                    session.setComment(existing.getComment().trim());
+                }
+            }
+        } else if (initialComment != null && !initialComment.trim().isEmpty()) {
+            session.setComment(initialComment.trim());
+        }
+
         session.startOrResume(System.currentTimeMillis());
 
         cachedTimers.add(session);
@@ -259,6 +294,101 @@ public class TimerManager {
         }
     }
 
+    public static synchronized void updateTimerComment(Context context, String timerId, String comment) {
+        ensureLoaded(context);
+        String clean = comment != null ? comment.trim() : "";
+        for (TimerSession s : cachedTimers) {
+            if (s.getId().equals(timerId)) {
+                s.setComment(clean);
+                persistLocal(context);
+                pushTimerToAzure(context, s);
+                if (s.getSection() == DailyStatSection.GAMING) {
+                    syncTimerCommentToGamingStorage(context, s);
+                }
+                break;
+            }
+        }
+    }
+
+    public static synchronized void syncGamingCommentToActiveTimers(
+            Context context, String sqlDate, LearningSubcategory gameSub) {
+        if (context == null || sqlDate == null || gameSub == null) return;
+        ensureLoaded(context);
+        String targetDate = sqlDate.trim();
+        String newComment = gameSub.getComment() != null ? gameSub.getComment().trim() : "";
+        String subNum = gameSub.getNumber() != null ? gameSub.getNumber().trim() : "";
+        String subName = gameSub.getName() != null ? gameSub.getName().trim() : "";
+        boolean anyChanged = false;
+
+        for (TimerSession s : cachedTimers) {
+            if (s.getSection() != DailyStatSection.GAMING) continue;
+            if (!targetDate.equals(s.getSqlDate())) continue;
+
+            boolean match = false;
+            String tMetricId = s.getMetricId() != null ? s.getMetricId().trim() : "";
+            if (!tMetricId.isEmpty()) {
+                for (LearningActivityRow act : gameSub.getActivities()) {
+                    for (LearningMetric m : act.getMetrics()) {
+                        if (tMetricId.equals(m.getId())) {
+                            match = true;
+                            break;
+                        }
+                    }
+                    if (match) break;
+                }
+            }
+            if (!match && !subName.isEmpty() && subName.equalsIgnoreCase(s.getSubcategoryName().trim())) {
+                match = true;
+            }
+            if (!match && !subNum.isEmpty() && s.getSubcategoryName().trim().isEmpty()
+                    && subNum.equalsIgnoreCase(s.getSubcategoryNumber().trim())) {
+                match = true;
+            }
+
+            if (match && !newComment.equals(s.getComment().trim())) {
+                s.setComment(newComment);
+                pushTimerToAzure(context, s);
+                anyChanged = true;
+            }
+        }
+
+        if (anyChanged) {
+            persistLocal(context);
+        }
+    }
+
+    private static void syncTimerCommentToGamingStorage(Context context, TimerSession session) {
+        if (context == null || session == null) return;
+        String sqlDate = (session.getSqlDate() != null && !session.getSqlDate().trim().isEmpty())
+                ? session.getSqlDate().trim() : MyDate.getCurrentDayInSQLFormat();
+        LearningExcelTable gamingTable = GamingStorage.loadTable(context, sqlDate);
+        LearningSubcategory matchedSub = findMatchingGameInTable(
+                gamingTable,
+                session.getMetricId(),
+                session.getCategoryName(),
+                session.getSubcategoryNumber(),
+                session.getSubcategoryName());
+        if (matchedSub != null) {
+            String clean = session.getComment() != null ? session.getComment().trim() : "";
+            if (!clean.equals(matchedSub.getComment().trim())) {
+                matchedSub.setComment(clean);
+                GamingStorage.saveTable(context, sqlDate, gamingTable);
+                DailyStatsAzureSync.pushSectionDebounced(context, sqlDate, DailyStatSection.GAMING, gamingTable);
+                DailyStatsAzureSync.flushPending(context);
+            }
+        }
+    }
+
+    private static LearningSubcategory findMatchingGameInTable(
+            LearningExcelTable table, String metricId, String catName, String subNum, String subName) {
+        LearningMetric matchedMetric = findMetricById(table, metricId);
+        LearningSubcategory matchedSub = findSubcategoryForMetric(table, matchedMetric);
+        if (matchedSub == null) {
+            matchedSub = findMatchingSubcategory(table, catName, subNum, subName);
+        }
+        return matchedSub;
+    }
+
     public static synchronized StopSaveResult stopAndSaveTimer(
             Context context,
             String timerId,
@@ -269,6 +399,22 @@ public class TimerManager {
             String overrideSubName,
             String overrideActName,
             String overrideMetricId) {
+        return stopAndSaveTimer(context, timerId, overrideSection, overrideSqlDate,
+                overrideCategoryName, overrideSubNum, overrideSubName,
+                overrideActName, overrideMetricId, null);
+    }
+
+    public static synchronized StopSaveResult stopAndSaveTimer(
+            Context context,
+            String timerId,
+            DailyStatSection overrideSection,
+            String overrideSqlDate,
+            String overrideCategoryName,
+            String overrideSubNum,
+            String overrideSubName,
+            String overrideActName,
+            String overrideMetricId,
+            String overrideComment) {
 
         ensureLoaded(context);
         TimerSession targetSession = null;
@@ -293,11 +439,13 @@ public class TimerManager {
         String subName = overrideSubName != null ? overrideSubName : targetSession.getSubcategoryName();
         String actName = overrideActName != null ? overrideActName : targetSession.getActivityName();
         String metricId = overrideMetricId != null ? overrideMetricId : targetSession.getMetricId();
+        boolean hasExplicitComment = (overrideComment != null);
+        String effectiveComment = hasExplicitComment ? overrideComment.trim() : targetSession.getComment().trim();
 
         List<TimeStampInterval> intervals = targetSession.stopAndExtractIntervals(System.currentTimeMillis());
         String savedTargetLabel = applyIntervalsToSection(
                 context, sec, sqlDate, catName, subNum, subName, actName, metricId,
-                targetSession.getTitle(), intervals);
+                targetSession.getTitle(), effectiveComment, hasExplicitComment, intervals);
 
         cachedTimers.remove(idx);
         persistLocal(context);
@@ -321,6 +469,8 @@ public class TimerManager {
             String actName,
             String metricId,
             String fallbackTitle,
+            String sessionComment,
+            boolean hasExplicitComment,
             List<TimeStampInterval> intervals) {
 
         LearningExcelTable table;
@@ -345,6 +495,7 @@ public class TimerManager {
             }
         }
 
+        boolean wasCreatedNow = (matchedMetric == null);
         if (matchedMetric == null) {
             String newItemTitle = (subName != null && !subName.trim().isEmpty())
                     ? subName.trim() : (fallbackTitle != null ? fallbackTitle : section.getDisplayName());
@@ -402,6 +553,13 @@ public class TimerManager {
         if (matchedMetric != null) {
             for (TimeStampInterval ts : intervals) {
                 matchedMetric.addTimeStamp(ts);
+            }
+        }
+        if (section == DailyStatSection.GAMING && matchedSub != null) {
+            String cleanComment = sessionComment != null ? sessionComment.trim() : "";
+            if (hasExplicitComment || wasCreatedNow
+                    || (!cleanComment.isEmpty() && !cleanComment.equals(matchedSub.getComment().trim()))) {
+                matchedSub.setComment(cleanComment);
             }
         }
         if (section == DailyStatSection.HOBBY && matchedSub != null) {
@@ -612,10 +770,11 @@ public class TimerManager {
                                 long curStart = parseLongSafe(row.getValue("current_segment_start_ms"));
                                 boolean isRunning = "1".equals(row.getValue("is_running")) || "true".equalsIgnoreCase(row.getValue("is_running"));
                                 List<TimerSegment> segs = TimerSession.parseSegmentsJson(row.getValue("segments_json"));
+                                String comment = safeStr(row.getValue("comment_text"), "");
 
                                 TimerSession cloudSession = new TimerSession(
                                         id, sec, dayDate, cat, subNum, subName, actName, metricId,
-                                        title, isCountdown, targetMs, initStart, curStart, isRunning, segs, cloudTs);
+                                        title, isCountdown, targetMs, initStart, curStart, isRunning, segs, comment, cloudTs);
 
                                 if (existing != null) {
                                     int pos = cachedTimers.indexOf(existing);

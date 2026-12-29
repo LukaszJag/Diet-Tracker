@@ -13,6 +13,7 @@ import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.TimeStampInter
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.cloud.DailyStatsAzureSync;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.cloud.DailyStatsQueryMaker;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingStorage;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.gaming.GamingTemplateProvider;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsSyncHelper;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.general.GeneralStatsTemplateProvider;
@@ -166,5 +167,85 @@ public class DailyStatsToolsTest {
                 DailyStatsAzureSync.extractItemLogRows(DailyStatSection.LEARNING, learning),
                 tsLogs, 1766908200000L);
         assertTrue(fullSql.contains("daily_stats_timestamps"));
+    }
+
+    @Test
+    public void gamingItemCommentRoundTripsInJsonColorNoteAndAzureSql() {
+        LearningExcelTable gaming = GamingTemplateProvider.buildDefaultGamingTable();
+
+        LearningMetric m1 = new LearningMetric(LearningMetric.MetricType.TIME, "x'");
+        m1.addEntry(45);
+        LearningSubcategory game1 = new LearningSubcategory("1", "CS2",
+                Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(m1))));
+        game1.setComment("Premier z O'Connorem");
+
+        LearningMetric m2 = new LearningMetric(LearningMetric.MetricType.TIME, "x'");
+        LearningSubcategory game2 = new LearningSubcategory("2", "Wied\u017Amin 3",
+                Collections.singletonList(new LearningActivityRow("", null, Collections.singletonList(m2))));
+        game2.setComment("Nowy quest");
+
+        gaming.getCategories().get(0).getSubcategories().add(game1);
+        gaming.getCategories().get(0).getSubcategories().add(game2);
+
+        LearningExcelTable decoded = LearningExcelTable.fromJsonObject(gaming.toJsonObject());
+        assertEquals("Premier z O'Connorem", decoded.getCategories().get(0).getSubcategories().get(0).getComment());
+        assertEquals("Nowy quest", decoded.getCategories().get(0).getSubcategories().get(1).getComment());
+
+        LearningExcelTable copiedWithData = gaming.copyWithData();
+        assertEquals("Premier z O'Connorem", copiedWithData.getCategories().get(0).getSubcategories().get(0).getComment());
+
+        LearningExcelTable copiedBlank = gaming.copyBlank();
+        assertEquals("", copiedBlank.getCategories().get(0).getSubcategories().get(0).getComment());
+
+        String exported = GamingStorage.exportReadableText("2026-12-29", gaming);
+        assertTrue(exported.contains("Komentarz: Premier z O'Connorem"));
+        assertTrue(exported.contains("Komentarz: Nowy quest"));
+
+        LearningExcelTable reimported = GamingStorage.importFromColorNoteText(exported);
+        assertEquals(2, reimported.getTotalSubcategoryCount());
+        assertEquals("Premier z O'Connorem", reimported.getCategories().get(0).getSubcategories().get(0).getComment());
+        assertEquals(45, reimported.getCategories().get(0).getSubcategories().get(0).getTotalMinutes());
+        assertEquals("Nowy quest", reimported.getCategories().get(0).getSubcategories().get(1).getComment());
+        assertEquals(0, reimported.getCategories().get(0).getSubcategories().get(1).getTotalMinutes());
+
+        List<DailyStatsQueryMaker.ItemLogRow> logs = DailyStatsAzureSync.extractItemLogRows(DailyStatSection.GAMING, gaming);
+        assertEquals(2, logs.size());
+        assertEquals("Premier z O'Connorem", logs.get(0).itemComment);
+        assertEquals("Nowy quest", logs.get(1).itemComment);
+
+        String upsertSql = DailyStatsQueryMaker.upsertDayAndLogsQuery(
+                "2026-12-29", DailyStatSection.GAMING, gaming, logs, 1766990000000L);
+        assertTrue(upsertSql.contains("[comment_text]"));
+        assertTrue(upsertSql.contains("N'Premier z O''Connorem'"));
+        assertTrue(upsertSql.contains("N'Nowy quest'"));
+
+        String schemaSql = DailyStatsQueryMaker.ensureDailyStatsItemCommentSchemaQuery();
+        assertTrue(schemaSql.contains("ALTER TABLE [diet_tracker_schema].[daily_stats_item_logs] ADD [comment_text] NVARCHAR(MAX) NULL"));
+    }
+
+    @Test
+    public void runningTimerPreservesAndSerializesGamingCommentInJsonAndSql() {
+        TimerSession session = new TimerSession(
+                DailyStatSection.GAMING, "2026-12-29", "Gry", "1", "CS2", "",
+                "m-g1", "1. CS2", false, 0L);
+        session.startOrResume(1766990000000L);
+        session.setComment("Grane z O'Connorem podczas timera");
+
+        TimerSession copied = session.copy();
+        assertEquals("Grane z O'Connorem podczas timera", copied.getComment());
+
+        TimerSession decoded = TimerSession.fromJsonObject(session.toJsonObject());
+        assertEquals("Grane z O'Connorem podczas timera", decoded.getComment());
+
+        String upsertTimerSql = DailyStatsQueryMaker.upsertTimerQuery(session);
+        assertTrue(upsertTimerSql.contains("daily_stats_timers"));
+        assertTrue(upsertTimerSql.contains("[comment_text]"));
+        assertTrue(upsertTimerSql.contains("Grane z O''''Connorem podczas timera"));
+
+        String selectTimersSql = DailyStatsQueryMaker.getAllActiveTimersQuery();
+        assertTrue(selectTimersSql.contains("[comment_text]"));
+
+        String schemaSql = DailyStatsQueryMaker.ensureDailyStatsItemCommentSchemaQuery();
+        assertTrue(schemaSql.contains("ALTER TABLE [diet_tracker_schema].[daily_stats_timers] ADD [comment_text] NVARCHAR(MAX) NULL"));
     }
 }

@@ -24,6 +24,7 @@ import com.lukaszjag.diet_tracker_android.gui.daily_stats.DailyStatsActivity;
 import com.lukaszjag.diet_tracker_android.gui.calendar.CalendarActivity;
 import com.lukaszjag.diet_tracker_android.tools.calendar_tools.cloud.CalendarNotesAzureSync;
 import com.lukaszjag.diet_tracker_android.gui.timers.TimersActivity;
+import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.DailyStatSection;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.StatsDurationParser;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerManager;
 import com.lukaszjag.diet_tracker_android.tools.daily_stats_tools.timer.TimerSession;
@@ -226,6 +227,7 @@ public class MainActivity extends AppCompatActivity {
         for (TimerSession s : timers) {
             sig.append(s.getId()).append(':').append(s.isRunning()).append(':')
                .append(s.getCompletedSegments().size()).append(':')
+               .append(s.getComment()).append(':')
                .append(TimerManager.getSectionTimerColor(this, s.getSection())).append(';');
         }
         String nextSig = sig.toString();
@@ -244,9 +246,11 @@ public class MainActivity extends AppCompatActivity {
             if (tvClock != null) tvClock.setText(s.getDisplayClockText(now));
             if (tvSub != null) {
                 int grps = s.getCompletedSegments().size() + (s.isRunning() ? 1 : 0);
-                tvSub.setText(s.getSection().getDisplayName()
+                String baseSub = s.getSection().getDisplayName()
                         + " \u2022 Start: " + s.getStartHHmm()
-                        + (grps > 1 ? " (" + grps + " grp)" : ""));
+                        + (grps > 1 ? " (" + grps + " grp)" : "");
+                String gComment = (s.getSection() == DailyStatSection.GAMING) ? s.getComment().trim() : "";
+                tvSub.setText(gComment.isEmpty() ? baseSub : (baseSub + "\nKomentarz: " + gComment));
             }
         }
     }
@@ -311,6 +315,8 @@ public class MainActivity extends AppCompatActivity {
             tvSub.setTag("sub");
             tvSub.setTextColor(secondaryText);
             tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            tvSub.setMaxLines(2);
+            tvSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             textCol.addView(tvSub);
 
             row.addView(textCol);

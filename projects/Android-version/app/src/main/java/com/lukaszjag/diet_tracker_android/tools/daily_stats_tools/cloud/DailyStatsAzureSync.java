@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class DailyStatsAzureSync {
@@ -39,6 +40,29 @@ public class DailyStatsAzureSync {
     private static final String TAG = "DailyStatsAzureSync";
     private static final String SYNC_PREFS = "DailyStatsSyncMeta";
     private static final long DEBOUNCE_MS = 450L;
+    private static boolean schemaEnsured = false;
+
+    public static void ensureSchemaOnce(Context context) {
+        if (schemaEnsured) return;
+        ensureSchema(context, null);
+    }
+
+    public static void ensureSchema(Context context, PullCallback callback) {
+        String q = DailyStatsQueryMaker.ensureDailyStatsItemCommentSchemaQuery();
+        GetFromSQLDatabase.runAzureQueryAIChat(q, new AzureDataCallback() {
+            @Override
+            public void onSuccess(ArrayList<RowInTable> resultTable) {
+                schemaEnsured = true;
+                if (callback != null) callback.onComplete(true, null);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                Log.w(TAG, "Ensure daily_stats_item_logs schema notice: " + errorMessage);
+                if (callback != null) callback.onComplete(false, errorMessage);
+            }
+        });
+    }
 
     public interface PullCallback {
         void onComplete(boolean anyUpdated, String errorMessage);
@@ -133,6 +157,12 @@ public class DailyStatsAzureSync {
 
     public static void pushSectionNow(Context context, String sqlDate, DailyStatSection section,
                                       LearningExcelTable table, long timestampMs, PullCallback callback) {
+        pushSectionNowInternal(context, sqlDate, section, table, timestampMs, true, callback);
+    }
+
+    private static void pushSectionNowInternal(Context context, String sqlDate, DailyStatSection section,
+                                               LearningExcelTable table, long timestampMs,
+                                               boolean allowSchemaRetry, PullCallback callback) {
         final Context appCtx = context.getApplicationContext();
         List<DailyStatsQueryMaker.ItemLogRow> logs = extractItemLogRows(section, table);
         List<DailyStatsQueryMaker.TimeStampLogRow> tsLogs = extractTimeStampLogs(section, table);
@@ -141,14 +171,27 @@ public class DailyStatsAzureSync {
         GetFromSQLDatabase.runAzureQueryAIChat(query, new AzureDataCallback() {
             @Override
             public void onSuccess(ArrayList<RowInTable> resultTable) {
+                schemaEnsured = true;
                 setCleanSynced(appCtx, sqlDate, section, timestampMs);
                 if (callback != null) callback.onComplete(true, null);
             }
 
             @Override
             public void onFailure(String errorMessage) {
-                Log.e(TAG, "Push failed for " + sqlDate + " / " + section.getId() + ": " + errorMessage);
-                if (callback != null) callback.onComplete(false, errorMessage);
+                String lower = errorMessage != null ? errorMessage.toLowerCase(Locale.ROOT) : "";
+                if (allowSchemaRetry && (lower.contains("comment_text") || lower.contains("invalid column name"))) {
+                    ensureSchema(appCtx, (ok, err) -> {
+                        if (ok) {
+                            pushSectionNowInternal(appCtx, sqlDate, section, table, timestampMs, false, callback);
+                        } else {
+                            Log.e(TAG, "Push failed after schema retry for " + sqlDate + " / " + section.getId() + ": " + errorMessage);
+                            if (callback != null) callback.onComplete(false, errorMessage);
+                        }
+                    });
+                } else {
+                    Log.e(TAG, "Push failed for " + sqlDate + " / " + section.getId() + ": " + errorMessage);
+                    if (callback != null) callback.onComplete(false, errorMessage);
+                }
             }
         });
     }
@@ -328,7 +371,7 @@ public class DailyStatsAzureSync {
             if (callback != null) callback.onComplete(0, 0, null);
             return;
         }
-        runNextTask(tasks, counts, firstErr, callback);
+        ensureSchema(appCtx, (ok, err) -> runNextTask(tasks, counts, firstErr, callback));
     }
 
     private static void runNextTask(List<Runnable> queue, int[] counts, String[] firstErr, BulkUploadCallback callback) {
@@ -356,6 +399,7 @@ public class DailyStatsAzureSync {
             for (LearningSubcategory sub : cat.getSubcategories()) {
                 boolean addedAnyForSub = false;
                 String itemTitle = sub.getName().trim().isEmpty() ? sub.getNumber() : sub.getName();
+                String itemComment = sub.getComment() != null ? sub.getComment().trim() : "";
 
                 for (LearningActivityRow act : sub.getActivities()) {
                     for (LearningMetric m : act.getMetrics()) {
@@ -373,15 +417,17 @@ public class DailyStatsAzureSync {
                                     m.getType().name(),
                                     val,
                                     m.getDisplayText(),
-                                    sub.isChecked()
+                                    sub.isChecked(),
+                                    itemComment
                             ));
                             addedAnyForSub = true;
                         }
                     }
                 }
-                if (!addedAnyForSub && sub.isChecked()) {
+                if (!addedAnyForSub && (sub.isChecked() || !itemComment.isEmpty())) {
                     rows.add(new DailyStatsQueryMaker.ItemLogRow(
-                            cat.getName(), sub.getNumber(), itemTitle, "", "COUNT", 0, "Done", true));
+                            cat.getName(), sub.getNumber(), itemTitle, "", "COUNT", 0,
+                            sub.isChecked() ? "Done" : "", sub.isChecked(), itemComment));
                 }
             }
         }

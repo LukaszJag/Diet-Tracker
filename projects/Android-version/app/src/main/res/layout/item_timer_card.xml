@@ -81,6 +81,21 @@
         android:textColor="#9AA4AE"
         android:textSize="9sp" />
 
+    <TextView
+        android:id="@+id/tvCardComment"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:background="?attr/selectableItemBackground"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:text="+ Add comment..."
+        android:textColor="#9AA4AE"
+        android:textSize="10sp"
+        android:visibility="gone" />
+
     <!-- Center Circular Ring + Clock + Pause/Play -->
     <FrameLayout
         android:layout_width="match_parent"

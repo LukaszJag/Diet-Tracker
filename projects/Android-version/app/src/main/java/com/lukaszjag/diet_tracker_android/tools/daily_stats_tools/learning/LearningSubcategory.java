@@ -15,22 +15,28 @@ public class LearningSubcategory {
     private String number;
     private String name;
     private String ogolneLabel;
+    private String comment;
     private boolean checked;
     private final List<LearningActivityRow> activities = new ArrayList<>();
 
     public LearningSubcategory(String number, String name, List<LearningActivityRow> activities) {
-        this(UUID.randomUUID().toString(), number, name, DEFAULT_OGOLNE_LABEL, false, activities);
+        this(UUID.randomUUID().toString(), number, name, DEFAULT_OGOLNE_LABEL, "", false, activities);
     }
 
     public LearningSubcategory(String id, String number, String name, boolean checked, List<LearningActivityRow> activities) {
-        this(id, number, name, DEFAULT_OGOLNE_LABEL, checked, activities);
+        this(id, number, name, DEFAULT_OGOLNE_LABEL, "", checked, activities);
     }
 
     public LearningSubcategory(String id, String number, String name, String ogolneLabel, boolean checked, List<LearningActivityRow> activities) {
+        this(id, number, name, ogolneLabel, "", checked, activities);
+    }
+
+    public LearningSubcategory(String id, String number, String name, String ogolneLabel, String comment, boolean checked, List<LearningActivityRow> activities) {
         this.id = (id != null && !id.trim().isEmpty()) ? id : UUID.randomUUID().toString();
         this.number = number != null ? number : "";
         this.name = name != null ? name : "";
         this.ogolneLabel = (ogolneLabel != null && !ogolneLabel.trim().isEmpty()) ? ogolneLabel : DEFAULT_OGOLNE_LABEL;
+        this.comment = comment != null ? comment : "";
         this.checked = checked;
         if (activities != null) {
             this.activities.addAll(activities);
@@ -64,6 +70,18 @@ public class LearningSubcategory {
     public void setOgolneLabel(String ogolneLabel) {
         this.ogolneLabel = (ogolneLabel != null && !ogolneLabel.trim().isEmpty())
                 ? ogolneLabel : DEFAULT_OGOLNE_LABEL;
+    }
+
+    public String getComment() {
+        return comment != null ? comment : "";
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment != null ? comment : "";
+    }
+
+    public boolean hasComment() {
+        return comment != null && !comment.trim().isEmpty();
     }
 
     public boolean isChecked() {
@@ -106,7 +124,7 @@ public class LearningSubcategory {
         for (LearningActivityRow row : activities) {
             copied.add(row.copyBlank());
         }
-        return new LearningSubcategory(UUID.randomUUID().toString(), number, name, ogolneLabel, false, copied);
+        return new LearningSubcategory(UUID.randomUUID().toString(), number, name, ogolneLabel, "", false, copied);
     }
 
     public LearningSubcategory copyWithData() {
@@ -114,7 +132,7 @@ public class LearningSubcategory {
         for (LearningActivityRow row : activities) {
             copied.add(row.copyWithData());
         }
-        return new LearningSubcategory(UUID.randomUUID().toString(), number, name, ogolneLabel, checked, copied);
+        return new LearningSubcategory(UUID.randomUUID().toString(), number, name, ogolneLabel, comment, checked, copied);
     }
 
     public JSONObject toJsonObject() {
@@ -124,6 +142,9 @@ public class LearningSubcategory {
             obj.put("number", number);
             obj.put("name", name);
             obj.put("ogolneLabel", ogolneLabel);
+            if (comment != null && !comment.isEmpty()) {
+                obj.put("comment", comment);
+            }
             obj.put("checked", checked);
             JSONArray arr = new JSONArray();
             for (LearningActivityRow row : activities) {
@@ -141,6 +162,8 @@ public class LearningSubcategory {
         String name = obj.optString("name", "");
         String ogLabel = (!obj.has("ogolneLabel") || obj.isNull("ogolneLabel"))
                 ? DEFAULT_OGOLNE_LABEL : obj.optString("ogolneLabel", DEFAULT_OGOLNE_LABEL);
+        String comment = (!obj.has("comment") || obj.isNull("comment"))
+                ? "" : obj.optString("comment", "");
         boolean checked = obj.optBoolean("checked", false);
         List<LearningActivityRow> list = new ArrayList<>();
         JSONArray arr = obj.optJSONArray("activities");
@@ -150,6 +173,6 @@ public class LearningSubcategory {
                 if (row != null) list.add(row);
             }
         }
-        return new LearningSubcategory(id, number, name, ogLabel, checked, list);
+        return new LearningSubcategory(id, number, name, ogLabel, comment, checked, list);
     }
 }
